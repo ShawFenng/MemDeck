@@ -1,5 +1,7 @@
 # MemDeck v1 — Universal Memory Manager Refactor
 
+> English (canonical) | [简体中文](2026-08-19-memdeck-universal-refactor-design.zh-CN.md)
+
 Date: 2026-08-19
 Status: Approved design, pre-implementation
 
@@ -37,6 +39,7 @@ plus a tested abstraction layer that the next backend can plug into.
 MemDeck/
 ├── pyproject.toml              # hatchling; zero runtime deps; memdeck console script
 ├── README.md                   # English rewrite
+├── README.zh-CN.md             # Chinese translation (community-maintained)
 ├── LICENSE / .gitignore        # unchanged (MIT)
 ├── .github/workflows/ci.yml    # py 3.10–3.13: ruff + pytest
 ├── docs/backends.md            # contributor guide: writing a backend
