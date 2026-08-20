@@ -350,7 +350,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             probe = build_backend(candidate)
-            probe.list_memories(page=1, page_size=1)
+            # Some hosted mem0 variants reject listing without an identifier
+            probe.list_memories(page=1, page_size=1, user_id=candidate.mem0.user_id or None)
         except BackendError as e:
             self._error(400, e.message, e.detail)
             return

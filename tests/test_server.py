@@ -300,6 +300,31 @@ def test_setup_complete_writes_config_and_reloads(tmp_path, monkeypatch):
         f.close()
 
 
+def test_setup_probe_passes_user_id(tmp_path, monkeypatch):
+    """Hosted mem0 variants reject listing without an identifier; the wizard
+    probe must forward the user-supplied user_id."""
+    import memdeck.server as server_mod
+
+    seen = {}
+
+    class RecordingBackend(FakeBackend):
+        def list_memories(self, **kwargs):
+            seen["user_id"] = kwargs.get("user_id")
+            return super().list_memories(**kwargs)
+
+    monkeypatch.setattr(server_mod, "build_backend", lambda cfg: RecordingBackend())
+    f = ServerFixture(configured=False, tmp=tmp_path / "config.json")
+    try:
+        body = json.dumps(
+            {"backend": "mem0", "host": "https://real", "api_key": "k", "user_id": "u9"}
+        )
+        status, _ = f.request("POST", "/api/setup/test", body, {"Content-Type": "application/json"})
+        assert status == 200
+        assert seen["user_id"] == "u9"
+    finally:
+        f.close()
+
+
 def test_index_served_as_html(srv):
     status, data = srv.request("GET", "/")
     assert status == 200

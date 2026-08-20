@@ -39,7 +39,12 @@ function toast(msg, type = "success") {
 async function jfetch(url, options) {
   const res = await fetch(url, options);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data.error && data.error.message) || `HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = data.error || {};
+    let msg = err.message || `HTTP ${res.status}`;
+    if (err.detail) msg += ` — ${String(err.detail).slice(0, 200)}`;
+    throw new Error(msg);
+  }
   return data;
 }
 
