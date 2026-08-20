@@ -1,0 +1,150 @@
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from memdeck.backends import build_backend
+from memdeck.backends.base import AuthError, BackendError, NotFoundError
+from memdeck.config import Config, Mem0Settings
+
+API_KEY = "test-key-123"
+
+MEMORIES = {
+    "m1": {
+        "id": "m1", "memory": "likes tea", "metadata": {"category": "preference"},
+        "created_at": "2026-08-19T06:51:16.440734Z", "updated_at": "2026-08-19T06:51:16.440734Z",
+        "user_id": "u1", "agent_id": "a1", "hash": "h1",
+    },
+    "m2": {
+        "id": "m2", "memory": "no tz info", "metadata": {},
+        "created_at": "2026-08-18T08:00:00", "updated_at": "2026-08-18T08:00:00",
+        "user_id": "u1",
+    },
+}
+
+
+class MockMem0(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _json(self, payload, status=200):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _check_auth(self):
+        if self.headers.get("Authorization") != f"Bearer {API_KEY}":
+            self._json({"error": "unauthorized"}, 401)
+            return False
+        return True
+
+    def do_GET(self):
+        if not self._check_auth():
+            return
+        if self.path.startswith("/v1/memories/search"):
+            q = self.path.split("query=")[1].split("&")[0]
+            hits = [m for m in MEMORIES.values() if q.lower() in m["memory"].lower()]
+            self._json({"results": hits})
+        elif self.path.startswith("/v1/memories/"):
+            mem_id = self.path.rsplit("/", 1)[1].split("?")[0]
+            if mem_id in MEMORIES:
+                self._json(MEMORIES[mem_id])
+            else:
+                self._json({"error": "not found"}, 404)
+        elif self.path.startswith("/v1/memories"):
+            self._json({"results": list(MEMORIES.values()), "total": len(MEMORIES)})
+
+    def do_POST(self):
+        if not self._check_auth():
+            return
+        length = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(length))
+        assert "messages" in body  # mem0 wire format
+        new = {
+            "id": "m3", "memory": body["messages"][0]["content"], "metadata": {},
+            "created_at": "2026-08-20T00:00:00Z", "updated_at": "2026-08-20T00:00:00Z",
+        }
+        self._json({"results": [new]})
+
+    def do_PUT(self):
+        if not self._check_auth():
+            return
+        mem_id = self.path.rsplit("/", 1)[1]
+        length = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(length))
+        MEMORIES[mem_id]["memory"] = body["memory"]
+        MEMORIES[mem_id]["metadata"] = body.get("metadata", {})
+        self._json(MEMORIES[mem_id])
+
+    def do_DELETE(self):
+        if not self._check_auth():
+            return
+        self._json({"ok": True})
+
+
+@pytest.fixture
+def mem0_url():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), MockMem0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+
+
+def backend(mem0_url):
+    return build_backend(Config(mem0=Mem0Settings(host=mem0_url, api_key=API_KEY)))
+
+
+def test_capabilities(mem0_url):
+    caps = backend(mem0_url).capabilities()
+    assert caps.semantic_search and caps.create and caps.update and caps.delete
+    assert not caps.server_side_filters
+
+
+def test_list_parses_z_suffix_utc(mem0_url):
+    page = backend(mem0_url).list_memories(page=1, page_size=50)
+    m1 = next(r for r in page.items if r.id == "m1")
+    assert m1.created_at.utcoffset().total_seconds() == 0
+    assert m1.content == "likes tea" and m1.hash == "h1"
+
+
+def test_naive_timestamp_assumed_utc(mem0_url):
+    page = backend(mem0_url).list_memories(page=1, page_size=50)
+    m2 = next(r for r in page.items if r.id == "m2")
+    assert m2.created_at.utcoffset().total_seconds() == 0
+
+
+def test_get_not_found(mem0_url):
+    with pytest.raises(NotFoundError):
+        backend(mem0_url).get_memory("missing")
+
+
+def test_bad_key_raises_auth_error(mem0_url):
+    be = build_backend(Config(mem0=Mem0Settings(host=mem0_url, api_key="wrong")))
+    with pytest.raises(AuthError):
+        be.list_memories()
+
+
+def test_unreachable_raises_backend_error():
+    be = build_backend(Config(mem0=Mem0Settings(host="http://127.0.0.1:1", api_key="k")))
+    with pytest.raises(BackendError):
+        be.list_memories()
+
+
+def test_search_and_create(mem0_url):
+    be = backend(mem0_url)
+    hits = be.search_memories(query="tea")
+    assert [r.id for r in hits] == ["m1"]
+    created = be.create_memory(content="new fact", user_id="u1")
+    assert created[0].content == "new fact"
+
+
+def test_update_and_delete(mem0_url):
+    be = backend(mem0_url)
+    updated = be.update_memory("m1", content="likes coffee", metadata={"category": "preference"})
+    assert updated.content == "likes coffee"
+    be.delete_memory("m1")
