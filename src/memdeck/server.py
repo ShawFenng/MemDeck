@@ -6,6 +6,7 @@ import urllib.parse
 from dataclasses import field
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
 from pathlib import Path
 from typing import Callable
 
@@ -143,6 +144,13 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- routing ----------------------------------------------------------
 
+    STATIC_FILES = {
+        "/": ("index.html", "text/html; charset=utf-8"),
+        "/index.html": ("index.html", "text/html; charset=utf-8"),
+        "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+        "/style.css": ("style.css", "text/css; charset=utf-8"),
+    }
+
     def do_GET(self):
         if not self._host_allowed():
             self._error(403, "host header not allowed")
@@ -151,6 +159,9 @@ class Handler(BaseHTTPRequestHandler):
         params = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
         path = parsed.path
         try:
+            if not path.startswith("/api/"):
+                self._send_static(path)
+                return
             if path == "/api/config":
                 self._send_config()
             elif path == "/api/memories":
@@ -237,6 +248,21 @@ class Handler(BaseHTTPRequestHandler):
                 self._error(404, "not found")
         except BackendError as e:
             self._handle_backend_error(e)
+
+    # -- static assets -----------------------------------------------------
+
+    def _send_static(self, path: str) -> None:
+        entry = self.STATIC_FILES.get(path)
+        if entry is None:
+            self._error(404, "not found")
+            return
+        name, content_type = entry
+        body = resources.files("memdeck").joinpath("web", name).read_text().encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     # -- endpoint bodies ----------------------------------------------------
 

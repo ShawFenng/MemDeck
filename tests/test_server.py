@@ -249,3 +249,27 @@ def test_setup_complete_writes_config_and_reloads(tmp_path, monkeypatch):
         assert "new-key" not in data
     finally:
         f.close()
+
+
+def test_index_served_as_html(srv):
+    status, data = srv.request("GET", "/")
+    assert status == 200
+    assert "<!DOCTYPE html>" in data
+
+
+def test_js_asset_served(srv):
+    status, _ = srv.request("GET", "/app.js")
+    assert status == 200
+
+
+def test_css_content_type(srv):
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port)
+    conn.request("GET", "/style.css")
+    resp = conn.getresponse()
+    assert resp.getheader("Content-Type", "").startswith("text/css")
+    conn.close()
+
+
+def test_unknown_static_path_404(srv):
+    status, _ = srv.request("GET", "/../etc/passwd")
+    assert status == 404
