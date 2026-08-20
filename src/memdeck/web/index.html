@@ -1,5 +1,104 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><title>MemDeck</title></head>
-<body><p>MemDeck placeholder</p></body>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MemDeck — Memory Manager</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+<div class="orb orb-4"></div>
+
+<!-- First-run setup wizard -->
+<section id="setupView" class="setup" hidden>
+  <div class="setup-card">
+    <div class="logo"><span class="logo-dot"></span>MemDeck</div>
+    <div class="subtitle">Connect your memory backend to get started</div>
+    <div class="form-group">
+      <label for="suBackend">Backend</label>
+      <select id="suBackend"></select>
+    </div>
+    <div class="form-group">
+      <label for="suHost">Server URL</label>
+      <input type="text" id="suHost" placeholder="https://your-mem0-instance.example.com">
+    </div>
+    <div class="form-group">
+      <label for="suKey">API key</label>
+      <input type="password" id="suKey" placeholder="Stored locally, never sent anywhere else">
+    </div>
+    <div class="meta-grid">
+      <div class="meta-card">
+        <div class="meta-label">User ID (optional)</div>
+        <input type="text" id="suUser">
+      </div>
+      <div class="meta-card">
+        <div class="meta-label">Agent ID (optional)</div>
+        <input type="text" id="suAgent">
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="suCategoryKey">Category metadata key</label>
+      <input type="text" id="suCategoryKey" value="category">
+      <div class="hint">Use <code>__strategy__</code> for memories written by hermes-era agents</div>
+    </div>
+    <div class="setup-actions">
+      <button class="btn" id="suTestBtn">Test connection</button>
+      <button class="btn btn-primary" id="suSaveBtn">Save &amp; Start</button>
+    </div>
+    <div class="setup-msg" id="suMsg"></div>
+  </div>
+</section>
+
+<!-- Main application -->
+<div class="app" id="appView" hidden>
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <div class="logo"><span class="logo-dot"></span>MemDeck</div>
+      <div class="subtitle">Your memories, your control</div>
+      <button class="btn btn-primary" id="newBtn">+ New memory</button>
+      <div class="search-box">
+        <span class="search-icon">&#128269;</span>
+        <input type="text" id="searchInput" placeholder="Semantic search...">
+      </div>
+      <div class="filter-row" id="filterRow"></div>
+      <div class="date-filter">
+        <div class="date-row">
+          <div class="date-item"><label>From</label><input type="date" id="dateFrom"></div>
+          <div class="date-sep">&rarr;</div>
+          <div class="date-item"><label>To</label><input type="date" id="dateTo"></div>
+          <button class="date-clear" id="dateClearBtn" title="Clear dates" disabled>&#10005;</button>
+        </div>
+        <div class="date-quick">
+          <span class="quick-btn" data-range="today">Today</span>
+          <span class="quick-btn" data-range="week">7 days</span>
+          <span class="quick-btn" data-range="month">30 days</span>
+          <span class="quick-btn" data-range="all">All</span>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat-item"><div>Total</div><strong id="totalCount">--</strong></div>
+        <div class="stat-item"><div>Page</div><strong id="pageInfo">-/-</strong></div>
+      </div>
+    </div>
+    <div class="memory-list" id="memoryList"></div>
+    <div class="pagination">
+      <button id="prevBtn">&larr; Prev</button>
+      <span id="pageLabel">Page 1</span>
+      <button id="nextBtn">Next &rarr;</button>
+    </div>
+  </div>
+  <div class="detail" id="detailPanel">
+    <div class="empty-state">
+      <div class="empty-icon">&#128173;</div>
+      <div class="empty-text">Select a memory to view details</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/app.js"></script>
+</body>
 </html>
