@@ -117,7 +117,8 @@ def test_put_updates_memory(srv):
 
 
 def test_delete_memory(srv):
-    status, _ = srv.request("DELETE", "/api/memories/1")
+    status, _ = srv.request("DELETE", "/api/memories/1", None,
+                            {"Content-Type": "application/json"})
     assert status == 200
 
 
@@ -130,3 +131,64 @@ def test_search(srv):
 def test_unknown_route_404(srv):
     status, _ = srv.request("GET", "/api/nothing")
     assert status == 404
+
+
+def test_bad_host_header_403(srv):
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port)
+    conn.putrequest("GET", "/api/config", skip_host=True)
+    conn.putheader("Host", "evil.example.com")
+    conn.endheaders()
+    resp = conn.getresponse()
+    assert resp.status == 403
+    conn.close()
+
+
+def test_localhost_host_accepted(srv):
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port)
+    conn.putrequest("GET", "/api/config", skip_host=True)
+    conn.putheader("Host", f"localhost:{srv.port}")
+    conn.endheaders()
+    resp = conn.getresponse()
+    assert resp.status == 200
+    conn.close()
+
+
+def test_cross_origin_mutation_403(srv):
+    body = json.dumps({"content": "x"})
+    status, _ = srv.request("POST", "/api/memories", body, {
+        "Content-Type": "application/json",
+        "Origin": "http://evil.example.com",
+    })
+    assert status == 403
+
+
+def test_same_origin_mutation_allowed(srv):
+    body = json.dumps({"content": "x"})
+    status, _ = srv.request("POST", "/api/memories", body, {
+        "Content-Type": "application/json",
+        "Origin": f"http://localhost:{srv.port}",
+    })
+    assert status == 200
+
+
+def test_cross_site_fetch_metadata_403(srv):
+    body = json.dumps({"content": "x"})
+    status, _ = srv.request("POST", "/api/memories", body, {
+        "Content-Type": "application/json",
+        "Sec-Fetch-Site": "cross-site",
+    })
+    assert status == 403
+
+
+def test_mutation_requires_json_content_type(srv):
+    status, _ = srv.request("POST", "/api/memories", "content=x",
+                            {"Content-Type": "text/plain"})
+    assert status == 403
+
+
+def test_no_cors_headers_in_response(srv):
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port)
+    conn.request("GET", "/api/config")
+    resp = conn.getresponse()
+    assert "access-control-allow-origin" not in {k.lower() for k, _ in resp.getheaders()}
+    conn.close()

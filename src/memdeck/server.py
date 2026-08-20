@@ -62,6 +62,11 @@ class MemDeckServer(ThreadingHTTPServer):
     def __init__(self, addr, state: AppState) -> None:
         super().__init__(addr, Handler)
         self.app_state = state
+        # Post-bind address: when addr uses port 0 the kernel assigns the real
+        # port, so allowed_hosts must be derived from server_address.
+        host, port = self.server_address[:2]
+        names = {"localhost", "127.0.0.1", "[::1]", host}
+        self.allowed_hosts = {f"{name}:{port}" for name in names}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -103,9 +108,37 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._error(502, e.message, e.detail)
 
+    # -- security ----------------------------------------------------------
+
+    def _host_allowed(self) -> bool:
+        host = self.headers.get("Host", "")
+        return host in self.server.allowed_hosts
+
+    def _mutation_allowed(self) -> bool:
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            port = self.server.server_address[1]
+            allowed_origins = {
+                f"http://localhost:{port}",
+                f"http://127.0.0.1:{port}",
+                f"http://[::1]:{port}",
+            }
+            if origin not in allowed_origins:
+                return False
+        site = self.headers.get("Sec-Fetch-Site")
+        if site is not None and site not in ("same-origin", "none"):
+            return False
+        content_type = self.headers.get("Content-Type", "")
+        if content_type.split(";")[0].strip().lower() != "application/json":
+            return False
+        return True
+
     # -- routing ----------------------------------------------------------
 
     def do_GET(self):
+        if not self._host_allowed():
+            self._error(403, "host header not allowed")
+            return
         parsed = urllib.parse.urlparse(self.path)
         params = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
         path = parsed.path
@@ -125,6 +158,12 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_backend_error(e)
 
     def do_POST(self):
+        if not self._host_allowed():
+            self._error(403, "host header not allowed")
+            return
+        if not self._mutation_allowed():
+            self._error(403, "mutation request not allowed")
+            return
         try:
             body = self._read_json_body()
         except json.JSONDecodeError:
@@ -145,6 +184,12 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_backend_error(e)
 
     def do_PUT(self):
+        if not self._host_allowed():
+            self._error(403, "host header not allowed")
+            return
+        if not self._mutation_allowed():
+            self._error(403, "mutation request not allowed")
+            return
         try:
             body = self._read_json_body()
         except json.JSONDecodeError:
@@ -163,6 +208,12 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_backend_error(e)
 
     def do_DELETE(self):
+        if not self._host_allowed():
+            self._error(403, "host header not allowed")
+            return
+        if not self._mutation_allowed():
+            self._error(403, "mutation request not allowed")
+            return
         try:
             if self.path.startswith("/api/memories/"):
                 mem_id = self.path[len("/api/memories/"):]
