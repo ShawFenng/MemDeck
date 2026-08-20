@@ -1,0 +1,273 @@
+from __future__ import annotations
+
+import json
+import threading
+import urllib.parse
+from dataclasses import field
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Callable
+
+from memdeck.backends.base import (
+    AuthError,
+    BackendError,
+    MemoryBackend,
+    MemoryFilters,
+    NotFoundError,
+    UnsupportedSearchError,
+)
+from memdeck.backends import build_backend
+from memdeck.config import Config, is_complete, load_config
+from memdeck.core import QueryEngine, record_to_json
+
+
+class AppState:
+    def __init__(
+        self,
+        config: Config,
+        config_file: Path,
+        backend_factory: Callable[[], MemoryBackend],
+        force_setup: bool = False,
+    ) -> None:
+        self.config = config
+        self.config_file = config_file
+        self.backend_factory = backend_factory
+        self.force_setup = force_setup
+        self._backend: MemoryBackend | None = None
+
+    @property
+    def engine(self) -> QueryEngine:
+        if self._backend is None:
+            self._backend = self.backend_factory()
+        return QueryEngine(self._backend)
+
+    def configured(self) -> bool:
+        return is_complete(self.config)
+
+    def setup_allowed(self) -> bool:
+        return self.force_setup or not self.configured()
+
+    def reload_config(self) -> None:
+        self.config = load_config(self.config_file)
+        self.rebuild_backend()
+
+    def rebuild_backend(self) -> None:
+        self._backend = None
+
+
+class MemDeckServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, addr, state: AppState) -> None:
+        super().__init__(addr, Handler)
+        self.app_state = state
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    # -- helpers ----------------------------------------------------------
+
+    @property
+    def state(self) -> AppState:
+        return self.server.app_state
+
+    def _send_json(self, data, status: int = 200) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _error(self, status: int, message: str, detail: str | None = None) -> None:
+        payload: dict = {"message": message}
+        if detail:
+            payload["detail"] = detail
+        self._send_json({"error": payload}, status)
+
+    def _read_json_body(self) -> dict:
+        length = int(self.headers.get("Content-Length", 0))
+        raw = self.rfile.read(length).decode("utf-8") if length else "{}"
+        return json.loads(raw)
+
+    def _handle_backend_error(self, e: BackendError) -> None:
+        if isinstance(e, NotFoundError):
+            self._error(404, e.message, e.detail)
+        elif isinstance(e, AuthError):
+            self._error(502, e.message, "Check the API key in setup")
+        elif isinstance(e, UnsupportedSearchError):
+            self._error(501, e.message, e.detail)
+        else:
+            self._error(502, e.message, e.detail)
+
+    # -- routing ----------------------------------------------------------
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        params = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
+        path = parsed.path
+        try:
+            if path == "/api/config":
+                self._send_config()
+            elif path == "/api/memories":
+                self._list_memories(params)
+            elif path.startswith("/api/memories/"):
+                mem_id = path[len("/api/memories/"):]
+                self._send_json(record_to_json(self.state.engine.get(mem_id)))
+            elif path == "/api/search":
+                self._search(params)
+            else:
+                self._error(404, "not found")
+        except BackendError as e:
+            self._handle_backend_error(e)
+
+    def do_POST(self):
+        try:
+            body = self._read_json_body()
+        except json.JSONDecodeError:
+            self._error(400, "request body is not valid JSON")
+            return
+        try:
+            if self.path == "/api/memories":
+                records = self.state.engine.create(
+                    content=body.get("content", ""),
+                    user_id=body.get("user_id"),
+                    agent_id=body.get("agent_id"),
+                    metadata=body.get("metadata"),
+                )
+                self._send_json({"results": [record_to_json(r) for r in records]})
+            else:
+                self._error(404, "not found")
+        except BackendError as e:
+            self._handle_backend_error(e)
+
+    def do_PUT(self):
+        try:
+            body = self._read_json_body()
+        except json.JSONDecodeError:
+            self._error(400, "request body is not valid JSON")
+            return
+        try:
+            if self.path.startswith("/api/memories/"):
+                mem_id = self.path[len("/api/memories/"):]
+                record = self.state.engine.update(
+                    mem_id, content=body.get("content", ""), metadata=body.get("metadata") or {}
+                )
+                self._send_json(record_to_json(record))
+            else:
+                self._error(404, "not found")
+        except BackendError as e:
+            self._handle_backend_error(e)
+
+    def do_DELETE(self):
+        try:
+            if self.path.startswith("/api/memories/"):
+                mem_id = self.path[len("/api/memories/"):]
+                self.state.engine.delete(mem_id)
+                self._send_json({"ok": True})
+            else:
+                self._error(404, "not found")
+        except BackendError as e:
+            self._handle_backend_error(e)
+
+    # -- endpoint bodies ----------------------------------------------------
+
+    def _send_config(self):
+        # Report the backend actually in use (its ClassVar `name`), not the
+        # config string: capabilities below come from the same live instance.
+        backend = self.state.engine.backend
+        caps = backend.capabilities()
+        cfg = self.state.config
+        self._send_json(
+            {
+                "backend": backend.name,
+                "capabilities": {
+                    "server_side_filters": caps.server_side_filters,
+                    "semantic_search": caps.semantic_search,
+                    "create": caps.create,
+                    "update": caps.update,
+                    "delete": caps.delete,
+                },
+                "user_id": cfg.mem0.user_id or self._observed_user_id(),
+                "agent_id": cfg.mem0.agent_id or None,
+                "host": cfg.mem0.host or None,
+                "category_key": cfg.ui.category_key,
+            }
+        )
+
+    def _observed_user_id(self) -> str | None:
+        """Default user for the UI when the config pins none: the user of the
+        first memory, so a single-user instance opens pre-scoped."""
+        items = self.state.engine.list(page=1, page_size=1).items
+        return items[0].user_id if items else None
+
+    def _list_memories(self, params):
+        page = max(1, int(params.get("page", 1)))
+        page_size = max(1, min(200, int(params.get("page_size", 50))))
+        try:
+            filters = MemoryFilters(
+                category=params.get("category"),
+                category_key=self.state.config.ui.category_key,
+                date_from=date.fromisoformat(params["date_from"]) if "date_from" in params else None,
+                date_to=date.fromisoformat(params["date_to"]) if "date_to" in params else None,
+            )
+        except ValueError:
+            self._error(400, "invalid date filter; expected YYYY-MM-DD")
+            return
+        result = self.state.engine.list(
+            page=page,
+            page_size=page_size,
+            user_id=params.get("user_id") or self.state.config.mem0.user_id or None,
+            filters=filters,
+        )
+        self._send_json(
+            {
+                "results": [record_to_json(r) for r in result.items],
+                "total": result.total,
+                "page": page,
+                "page_size": page_size,
+            }
+        )
+
+    def _search(self, params):
+        query = params.get("q", "")
+        records = self.state.engine.search(
+            query=query,
+            user_id=params.get("user_id") or self.state.config.mem0.user_id or None,
+        )
+        self._send_json({"results": [record_to_json(r) for r in records]})
+
+
+def run_server(host: str, port: int, config_path: str | None,
+               open_browser: bool = True, force_setup: bool = False) -> None:
+    from memdeck.config import default_path
+
+    path = Path(config_path) if config_path else None
+    config = load_config(path)
+    file = path if path is not None else default_path()
+
+    def factory() -> MemoryBackend:
+        return build_backend(load_config(path))
+
+    state = AppState(config=config, config_file=file, backend_factory=factory, force_setup=force_setup)
+    server = MemDeckServer((host, port), state)
+    print(f"memdeck listening on http://{host}:{port}")
+    if open_browser:
+        import webbrowser
+
+        def _open():
+            import time
+
+            time.sleep(0.5)
+            webbrowser.open(f"http://{'localhost' if host == '127.0.0.1' else host}:{port}")
+
+        threading.Thread(target=_open, daemon=True).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
