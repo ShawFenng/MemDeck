@@ -105,6 +105,26 @@ def test_get_single_memory(srv):
     assert json.loads(data)["content"] == "hello"
 
 
+def test_non_integer_page_param_400(srv):
+    status, data = srv.request("GET", "/api/memories?page=abc")
+    assert status == 400
+    assert "error" in json.loads(data)
+
+
+def test_non_object_json_body_400(srv):
+    status, data = srv.request("POST", "/api/memories", "[1]", {"Content-Type": "application/json"})
+    assert status == 400
+    assert "error" in json.loads(data)
+
+
+def test_bad_utf8_body_400(srv):
+    status, data = srv.request(
+        "POST", "/api/memories", b"\xff\xfe", {"Content-Type": "application/json"}
+    )
+    assert status == 400
+    assert "error" in json.loads(data)
+
+
 def test_get_missing_memory_404(srv):
     status, _ = srv.request("GET", "/api/memories/nope")
     assert status == 404

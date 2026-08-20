@@ -103,9 +103,22 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json({"error": payload}, status)
 
     def _read_json_body(self) -> dict:
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            raise ValueError("invalid Content-Length header") from None
+        # A bad UTF-8 body raises UnicodeDecodeError, a ValueError subclass, so
+        # the callers' `except ValueError` covers it too.
         raw = self.rfile.read(length).decode("utf-8") if length else "{}"
-        return json.loads(raw)
+        try:
+            body = json.loads(raw)
+        except json.JSONDecodeError:
+            raise ValueError("request body is not valid JSON") from None
+        if not isinstance(body, dict):
+            # ValueError (not TypeError) on purpose: the callers' except ValueError
+            # maps this to the uniform 400 path; TypeError would escape it.
+            raise ValueError("request body must be a JSON object")  # noqa: TRY004
+        return body
 
     def _handle_backend_error(self, e: BackendError) -> None:
         if isinstance(e, NotFoundError):
@@ -185,8 +198,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body = self._read_json_body()
-        except json.JSONDecodeError:
-            self._error(400, "request body is not valid JSON")
+        except ValueError as e:
+            self._error(400, str(e) or "invalid request body")
             return
         try:
             if self.path == "/api/memories":
@@ -215,8 +228,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body = self._read_json_body()
-        except json.JSONDecodeError:
-            self._error(400, "request body is not valid JSON")
+        except ValueError as e:
+            self._error(400, str(e) or "invalid request body")
             return
         try:
             if self.path.startswith("/api/memories/"):
@@ -350,8 +363,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": True})
 
     def _list_memories(self, params):
-        page = max(1, int(params.get("page", 1)))
-        page_size = max(1, min(200, int(params.get("page_size", 50))))
+        try:
+            page = max(1, int(params.get("page", 1)))
+            page_size = max(1, min(200, int(params.get("page_size", 50))))
+        except ValueError:
+            self._error(400, "page and page_size must be integers")
+            return
         try:
             filters = MemoryFilters(
                 category=params.get("category"),

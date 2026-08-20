@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -83,8 +84,11 @@ class Mem0Backend(MemoryBackend):
             if e.code == 404:
                 raise NotFoundError(f"memory not found: {path}") from e
             raise BackendError(f"mem0 HTTP {e.code}", detail=str(payload)) from e
-        except urllib.error.URLError as e:
-            raise BackendError(f"cannot reach mem0 server: {e.reason}") from e
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
+            # HTTPError (subclass of URLError) is handled above; this also maps
+            # read-phase failures urllib does not wrap (RemoteDisconnected,
+            # IncompleteRead, timeouts, resets) and scheme-less URLs (ValueError).
+            raise BackendError(f"cannot reach mem0 server: {e}") from e
 
     @staticmethod
     def _to_record(d: dict) -> MemoryRecord:

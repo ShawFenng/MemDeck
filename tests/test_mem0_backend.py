@@ -98,6 +98,16 @@ class MockMem0(BaseHTTPRequestHandler):
         self._json({"ok": True})
 
 
+class DeadMem0(BaseHTTPRequestHandler):
+    """Accepts the connection, then drops it before sending any response."""
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        self.connection.close()  # close without a response -> RemoteDisconnected
+
+
 @pytest.fixture
 def mem0_url():
     server = ThreadingHTTPServer(("127.0.0.1", 0), MockMem0)
@@ -146,6 +156,19 @@ def test_unreachable_raises_backend_error():
     be = build_backend(Config(mem0=Mem0Settings(host="http://127.0.0.1:1", api_key="k")))
     with pytest.raises(BackendError):
         be.list_memories()
+
+
+def test_read_phase_failure_raises_backend_error():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), DeadMem0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}"
+        be = build_backend(Config(mem0=Mem0Settings(host=url, api_key="k")))
+        with pytest.raises(BackendError):
+            be.list_memories()
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_search_and_create(mem0_url):
