@@ -1,57 +1,96 @@
 # 🎮 MemDeck
 
-Universal agent memory management tool. Browse, search, edit, and manage AI agent memories across multiple backends.
+Universal agent memory manager. Browse, search, edit, and manage AI agent memories
+across multiple backends — from your own machine.
+
+> English (canonical) | [简体中文](README.zh-CN.md)
 
 ## Features
 
-- 📋 **Browse** - List all memories with pagination and type-based filtering
-- 🔍 **Search** - Semantic search across all memories
-- 📅 **Date Filter** - Filter memories by date range with quick presets (today, 7 days, 30 days)
-- ✏️ **Edit** - Modify memory content and metadata inline
-- ➕ **Create** - Add new memories directly
-- 🗑️ **Delete** - Remove memories with confirmation
-- 🎨 **Liquid Glass UI** - Light theme with colorful orb backdrop
+- 📋 **Browse** — paginated list with category and date filters
+- 🔍 **Search** — semantic search (when the backend supports it)
+- ✏️ **Edit / Create / Delete** — full CRUD with metadata editing
+- 🧩 **Backends** — mem0 today; capability-driven abstraction for more
+- 🔒 **Local & private** — binds to 127.0.0.1, no telemetry, your API key never
+  leaves your machine except to the backend you configure
+- 🎨 **Liquid glass UI** — light theme, no build step
 
-## Backends
+## Install & run
 
-| Backend | Status | Description |
-|---------|--------|-------------|
-| **mem0** | ✅ Active | mem0.ai platform / self-hosted mem0 server |
-| **holographic** | 🔜 Planned | Holographic memory store |
-| _more_ | 🔜 Planned | Extensible backend architecture |
-
-## Quick Start
+Requires Python 3.10+. Zero runtime dependencies.
 
 ```bash
-# Clone
-git clone https://github.com/ShawFenng/MemDeck.git
-cd MemDeck
-
-# Run (no dependencies needed - pure Python stdlib)
-python3 mem0_manager.py
-
-# Opens http://localhost:8765
+pipx install .        # or: pip install .
+memdeck               # opens http://localhost:8765
 ```
+
+On first run MemDeck shows a setup wizard: pick a backend, enter the server URL
+and API key, test the connection, save. The config lands in
+`~/.memdeck/config.json` (mode 0600).
 
 ## Configuration
 
-MemDeck reads connection config from `~/.hermes/mem0.json`:
+`~/.memdeck/config.json`:
 
 ```json
 {
-  "mode": "platform",
-  "host": "https://your-mem0-instance.example.com",
-  "api_key": "your-api-key",
-  "user_id": "your-user-id",
-  "agent_id": "hermes"
+  "backend": "mem0",
+  "mem0": {
+    "host": "https://your-mem0-instance.example.com",
+    "api_key": "your-api-key",
+    "user_id": "your-user-id",
+    "agent_id": "your-agent-id"
+  },
+  "ui": { "category_key": "category" }
 }
 ```
 
-## Tech Stack
+Environment variables override the file — a complete env-only setup needs no file:
 
-- **Backend**: Python 3.10+ (stdlib only, zero dependencies)
-- **Frontend**: Single-file HTML/CSS/JS (no build step)
-- **Timezone**: Auto-detect from system, correctly handles UTC timestamps from mem0 API
+| Variable | Overrides |
+|---|---|
+| `MEMDECK_BACKEND` | `backend` |
+| `MEMDECK_MEM0_HOST` | `mem0.host` |
+| `MEMDECK_MEM0_API_KEY` | `mem0.api_key` |
+| `MEMDECK_MEM0_USER_ID` | `mem0.user_id` |
+| `MEMDECK_MEM0_AGENT_ID` | `mem0.agent_id` |
+| `MEMDECK_CATEGORY_KEY` | `ui.category_key` |
+
+Reconfigure any time with `memdeck --setup`. Category chips are derived from
+`metadata[category_key]` — set it to `__strategy__` to manage memories written
+by hermes-era agents.
+
+## Security notes
+
+- Binds to `127.0.0.1` by default (`--host` exposes it — know what you are doing).
+- Rejects cross-origin mutations (Origin / `Sec-Fetch-Site` / `Content-Type`
+  checks) and DNS-rebinding attempts (Host header allowlist).
+- The setup API is only writable while unconfigured, so a malicious page cannot
+  overwrite your configuration.
+- The API key is stored in `~/.memdeck/config.json` (0600) or supplied via
+  environment variables; it is never rendered in the UI or returned by any API.
+- What MemDeck does **not** do: no telemetry, no logging of memory content,
+  no third-party calls other than the backend you configure.
+
+## Screenshots
+
+TODO (add before wider announcement)
+
+## Adding a backend
+
+See [docs/backends.md](docs/backends.md).
+
+## Development
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest
+.venv/bin/ruff check src tests
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
