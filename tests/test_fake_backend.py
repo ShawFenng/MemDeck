@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from memdeck.backends.base import BackendCapabilities, MemoryRecord, NotFoundError
+from memdeck.backends.base import BackendCapabilities, MemoryFilters, MemoryRecord, NotFoundError
 
 from fake_backend import FakeBackend
 
@@ -42,3 +42,29 @@ def test_search_substring():
                                                               update=True, delete=True))
     hits = be.search_memories(query="alph")
     assert [r.id for r in hits] == ["1"]
+
+
+def test_list_memories_applies_date_filters():
+    caps = BackendCapabilities(server_side_filters=True, semantic_search=True, create=True,
+                               update=True, delete=True)
+    records = [
+        MemoryRecord(id="1", content="older", metadata={},
+                     created_at=datetime(2026, 8, 17, 10, 0, tzinfo=timezone.utc)),
+        MemoryRecord(id="2", content="target-day", metadata={},
+                     created_at=datetime(2026, 8, 18, 10, 0, tzinfo=timezone.utc)),
+        MemoryRecord(id="3", content="newer", metadata={},
+                     created_at=datetime(2026, 8, 19, 10, 0, tzinfo=timezone.utc)),
+        MemoryRecord(id="4", content="undated", metadata={}, created_at=None),
+    ]
+    be = FakeBackend(records, caps=caps)
+    filters = MemoryFilters(date_from=date(2026, 8, 18), date_to=date(2026, 8, 18))
+    page = be.list_memories(filters=filters)
+
+    # Only records created on the local calendar day 2026-08-18 match; records
+    # without created_at never match when a date filter is active.
+    expected = [r.id for r in records
+                if r.created_at is not None and r.created_at.astimezone().date() == date(2026, 8, 18)]
+    assert [r.id for r in page.items] == expected
+    assert page.total == len(expected)
+    assert 0 < page.total < len(records)
+    assert be.filters_seen is filters

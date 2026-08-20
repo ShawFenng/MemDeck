@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 
 from memdeck.backends.base import (
     BackendCapabilities,
@@ -10,6 +10,8 @@ from memdeck.backends.base import (
     NotFoundError,
     Page,
 )
+
+LOCAL_TZ = datetime.now().astimezone().tzinfo
 
 DEFAULT_CAPS = BackendCapabilities(
     server_side_filters=False,
@@ -23,6 +25,17 @@ DEFAULT_CAPS = BackendCapabilities(
 def _matches(record: MemoryRecord, filters: MemoryFilters) -> bool:
     if filters.category is not None and record.metadata.get(filters.category_key) != filters.category:
         return False
+    if filters.date_from is not None or filters.date_to is not None:
+        if record.created_at is None:
+            return False
+        if filters.date_from is not None:
+            start = datetime.combine(filters.date_from, time(0, 0, 0), tzinfo=LOCAL_TZ)
+            if record.created_at < start:
+                return False
+        if filters.date_to is not None:
+            end = datetime.combine(filters.date_to, time(23, 59, 59), tzinfo=LOCAL_TZ)
+            if record.created_at > end:
+                return False
     return True
 
 
