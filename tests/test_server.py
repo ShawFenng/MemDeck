@@ -4,7 +4,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from memdeck.backends.base import MemoryRecord
+from memdeck.backends.base import BackendError, MemoryRecord
 from memdeck.config import Config, Mem0Settings
 from memdeck.server import AppState, MemDeckServer
 
@@ -16,7 +16,8 @@ def make_record(id_="1", content="hello", category=None):
 
 
 class ServerFixture:
-    def __init__(self, records=None, configured=True, force_setup=False, tmp=None):
+    def __init__(self, records=None, configured=True, force_setup=False, tmp=None,
+                 backend_factory=None):
         from fake_backend import FakeBackend
 
         self.records = records if records is not None else [make_record()]
@@ -24,7 +25,7 @@ class ServerFixture:
         self.state = AppState(
             config=cfg,
             config_file=tmp or Path("/tmp/memdeck-test-config.json"),
-            backend_factory=lambda: FakeBackend(self.records),
+            backend_factory=backend_factory or (lambda: FakeBackend(self.records)),
             force_setup=force_setup,
         )
         self.server = MemDeckServer(("127.0.0.1", 0), self.state)
@@ -61,6 +62,22 @@ def test_get_config_reports_capabilities_and_no_secret(srv):
     assert cfg["capabilities"]["semantic_search"] is True
     assert cfg["user_id"] == "u1"
     assert "secret-key-123" not in data
+
+
+def test_get_config_user_id_fallback_degrades_on_backend_error():
+    from fake_backend import FakeBackend
+
+    class BrokenListBackend(FakeBackend):
+        def list_memories(self, **kwargs):
+            raise BackendError("boom")
+
+    f = ServerFixture(backend_factory=lambda: BrokenListBackend())
+    try:
+        status, data = f.request("GET", "/api/config")
+    finally:
+        f.close()
+    assert status == 200
+    assert json.loads(data)["user_id"] is None
 
 
 def test_list_memories_envelope(srv):

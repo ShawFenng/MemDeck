@@ -200,8 +200,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _observed_user_id(self) -> str | None:
         """Default user for the UI when the config pins none: the user of the
-        first memory, so a single-user instance opens pre-scoped."""
-        items = self.state.engine.list(page=1, page_size=1).items
+        first memory, so a single-user instance opens pre-scoped. A backend
+        failure here must not break /api/config — degrade to None instead."""
+        try:
+            items = self.state.engine.list(page=1, page_size=1).items
+        except BackendError:
+            return None
         return items[0].user_id if items else None
 
     def _list_memories(self, params):
