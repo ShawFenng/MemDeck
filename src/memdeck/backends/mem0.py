@@ -101,10 +101,8 @@ class Mem0Backend(MemoryBackend):
 
     def list_memories(self, *, page=1, page_size=50, user_id=None,
                       filters: MemoryFilters | None = None) -> Page:
-        # No trailing slash: "/v1/memories/" collides with the "/v1/memories/{id}"
-        # prefix in routing; the real service redirects GET /v1/memories anyway.
         payload = self._api(
-            "GET", "/v1/memories",
+            "GET", "/v1/memories/",
             params={"page": page, "page_size": page_size, "user_id": user_id},
         )
         items = [self._to_record(m) for m in payload.get("results", [])]

@@ -45,18 +45,19 @@ class MockMem0(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._check_auth():
             return
-        if self.path.startswith("/v1/memories/search"):
+        path = self.path.split("?", 1)[0]
+        if path.startswith("/v1/memories/search"):
             q = self.path.split("query=")[1].split("&")[0]
             hits = [m for m in MEMORIES.values() if q.lower() in m["memory"].lower()]
             self._json({"results": hits})
-        elif self.path.startswith("/v1/memories/"):
-            mem_id = self.path.rsplit("/", 1)[1].split("?")[0]
+        elif path in ("/v1/memories", "/v1/memories/"):
+            self._json({"results": list(MEMORIES.values()), "total": len(MEMORIES)})
+        elif path.startswith("/v1/memories/"):
+            mem_id = path.rsplit("/", 1)[1]
             if mem_id in MEMORIES:
                 self._json(MEMORIES[mem_id])
             else:
                 self._json({"error": "not found"}, 404)
-        elif self.path.startswith("/v1/memories"):
-            self._json({"results": list(MEMORIES.values()), "total": len(MEMORIES)})
 
     def do_POST(self):
         if not self._check_auth():
@@ -93,6 +94,7 @@ def mem0_url():
     thread.start()
     yield f"http://127.0.0.1:{server.server_address[1]}"
     server.shutdown()
+    server.server_close()
 
 
 def backend(mem0_url):
