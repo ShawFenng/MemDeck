@@ -18,7 +18,15 @@ from memdeck.backends.base import (
     UnsupportedSearchError,
 )
 from memdeck.backends import build_backend
-from memdeck.config import Config, is_complete, load_config
+from memdeck.config import (
+    Config,
+    Mem0Settings,
+    UISettings,
+    is_complete,
+    load_config,
+    mode_too_open,
+    save_config,
+)
 from memdeck.core import QueryEngine, record_to_json
 
 
@@ -152,6 +160,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(record_to_json(self.state.engine.get(mem_id)))
             elif path == "/api/search":
                 self._search(params)
+            elif path == "/api/setup/status":
+                self._send_setup_status()
             else:
                 self._error(404, "not found")
         except BackendError as e:
@@ -178,6 +188,10 @@ class Handler(BaseHTTPRequestHandler):
                     metadata=body.get("metadata"),
                 )
                 self._send_json({"results": [record_to_json(r) for r in records]})
+            elif self.path == "/api/setup/test":
+                self._setup_complete(body, save=False)
+            elif self.path == "/api/setup/complete":
+                self._setup_complete(body, save=True)
             else:
                 self._error(404, "not found")
         except BackendError as e:
@@ -259,6 +273,53 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return items[0].user_id if items else None
 
+    def _send_setup_status(self):
+        state = self.state
+        cfg = state.config
+        self._send_json(
+            {
+                "needed": not state.configured(),
+                "backends": ["mem0"],
+                "prefilled": {
+                    "host": cfg.mem0.host,
+                    "user_id": cfg.mem0.user_id,
+                    "agent_id": cfg.mem0.agent_id,
+                    "category_key": cfg.ui.category_key,
+                },
+            }
+        )
+
+    def _setup_complete(self, body: dict, save: bool) -> None:
+        if not self.state.setup_allowed():
+            self._error(403, "setup is not available while a configuration exists")
+            return
+        candidate = Config(
+            backend=body.get("backend", "mem0"),
+            mem0=Mem0Settings(
+                host=body.get("host", ""),
+                api_key=body.get("api_key", ""),
+                user_id=body.get("user_id", ""),
+                agent_id=body.get("agent_id", ""),
+            ),
+            ui=UISettings(category_key=body.get("category_key", "category")),
+        )
+        if not is_complete(candidate):
+            self._error(400, "backend, host, and api_key are required")
+            return
+        try:
+            probe = build_backend(candidate)
+            probe.list_memories(page=1, page_size=1)
+        except BackendError as e:
+            self._error(400, e.message, e.detail)
+            return
+        if save:
+            save_config(candidate, self.state.config_file)
+            self.state.config = candidate
+            self.state.rebuild_backend()
+            self._send_json({"ok": True})
+        else:
+            self._send_json({"ok": True})
+
     def _list_memories(self, params):
         page = max(1, int(params.get("page", 1)))
         page_size = max(1, min(200, int(params.get("page_size", 50))))
@@ -303,6 +364,8 @@ def run_server(host: str, port: int, config_path: str | None,
     path = Path(config_path) if config_path else None
     config = load_config(path)
     file = path if path is not None else default_path()
+    if file.exists() and mode_too_open(file):
+        print(f"warning: {file} permissions are looser than 0600; tighten with: chmod 600 {file}")
 
     def factory() -> MemoryBackend:
         return build_backend(load_config(path))

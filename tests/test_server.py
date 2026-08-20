@@ -4,6 +4,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from fake_backend import FakeBackend
 from memdeck.backends.base import BackendError, MemoryRecord
 from memdeck.config import Config, Mem0Settings
 from memdeck.server import AppState, MemDeckServer
@@ -192,3 +193,59 @@ def test_no_cors_headers_in_response(srv):
     resp = conn.getresponse()
     assert "access-control-allow-origin" not in {k.lower() for k, _ in resp.getheaders()}
     conn.close()
+
+
+def test_setup_status_when_unconfigured(tmp_path):
+    f = ServerFixture(configured=False, tmp=tmp_path / "config.json")
+    try:
+        status, data = f.request("GET", "/api/setup/status")
+        assert status == 200
+        payload = json.loads(data)
+        assert payload["needed"] is True
+        assert payload["backends"] == ["mem0"]
+        assert "api_key" not in json.dumps(payload)
+    finally:
+        f.close()
+
+
+def test_setup_status_when_configured(srv):
+    status, data = srv.request("GET", "/api/setup/status")
+    assert json.loads(data)["needed"] is False
+
+
+def test_setup_complete_gated_when_configured(srv):
+    body = json.dumps({"backend": "mem0", "host": "https://x", "api_key": "k2"})
+    status, _ = srv.request("POST", "/api/setup/complete", body,
+                            {"Content-Type": "application/json"})
+    assert status == 403
+
+
+def test_setup_complete_writes_config_and_reloads(tmp_path, monkeypatch):
+    import memdeck.server as server_mod
+
+    # The wizard probes the real backend; substitute a fake so no server is needed.
+    monkeypatch.setattr(server_mod, "build_backend", lambda cfg: FakeBackend())
+    f = ServerFixture(configured=False, tmp=tmp_path / "config.json")
+    try:
+        body = json.dumps({
+            "backend": "mem0", "host": "https://real", "api_key": "new-key",
+            "user_id": "u9", "agent_id": "a9", "category_key": "__strategy__",
+        })
+        status, data = f.request("POST", "/api/setup/complete", body,
+                                 {"Content-Type": "application/json"})
+        assert status == 200
+        import stat as stat_m
+
+        assert (tmp_path / "config.json").exists()
+        assert stat_m.S_IMODE((tmp_path / "config.json").stat().st_mode) == 0o600
+        assert f.state.configured() is True
+        assert f.state.config.ui.category_key == "__strategy__"
+        # gating flips on after configuration
+        status, _ = f.request("POST", "/api/setup/complete", body,
+                              {"Content-Type": "application/json"})
+        assert status == 403
+        # secret never echoed
+        status, data = f.request("GET", "/api/config")
+        assert "new-key" not in data
+    finally:
+        f.close()
