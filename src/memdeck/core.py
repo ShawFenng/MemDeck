@@ -29,7 +29,10 @@ MAX_FETCH_PAGES = 50
 
 
 def _matches_filters(record: MemoryRecord, filters: MemoryFilters, local_tz) -> bool:
-    if filters.category is not None and record.metadata.get(filters.category_key) != filters.category:
+    if (
+        filters.category is not None
+        and record.metadata.get(filters.category_key) != filters.category
+    ):
         return False
     if filters.date_from or filters.date_to:
         if record.created_at is None:
@@ -49,8 +52,14 @@ class QueryEngine:
     def __init__(self, backend: MemoryBackend) -> None:
         self.backend = backend
 
-    def list(self, *, page: int = 1, page_size: int = 50,
-             user_id: str | None = None, filters: MemoryFilters | None = None) -> Page:
+    def list(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 50,
+        user_id: str | None = None,
+        filters: MemoryFilters | None = None,
+    ) -> Page:
         f = filters or MemoryFilters()
         if not f.active():
             return self.backend.list_memories(page=page, page_size=page_size, user_id=user_id)
@@ -68,9 +77,7 @@ class QueryEngine:
     def _fetch_all(self, user_id: str | None) -> list[MemoryRecord]:
         out: list[MemoryRecord] = []
         for p in range(1, MAX_FETCH_PAGES + 1):
-            page = self.backend.list_memories(
-                page=p, page_size=FETCH_PAGE_SIZE, user_id=user_id
-            )
+            page = self.backend.list_memories(page=p, page_size=FETCH_PAGE_SIZE, user_id=user_id)
             out.extend(page.items)
             if len(page.items) < FETCH_PAGE_SIZE:
                 break
@@ -79,8 +86,14 @@ class QueryEngine:
     def get(self, mem_id: str) -> MemoryRecord:
         return self.backend.get_memory(mem_id)
 
-    def create(self, *, content: str, user_id: str | None = None,
-               agent_id: str | None = None, metadata: dict | None = None) -> list[MemoryRecord]:
+    def create(
+        self,
+        *,
+        content: str,
+        user_id: str | None = None,
+        agent_id: str | None = None,
+        metadata: dict | None = None,
+    ) -> list[MemoryRecord]:
         return self.backend.create_memory(
             content=content, user_id=user_id, agent_id=agent_id, metadata=metadata
         )
@@ -91,8 +104,9 @@ class QueryEngine:
     def delete(self, mem_id: str) -> None:
         self.backend.delete_memory(mem_id)
 
-    def search(self, *, query: str, user_id: str | None = None,
-               limit: int = 50) -> list[MemoryRecord]:
+    def search(
+        self, *, query: str, user_id: str | None = None, limit: int = 50
+    ) -> list[MemoryRecord]:
         if not self.backend.capabilities().semantic_search:
             raise UnsupportedSearchError("backend does not support search")
         return self.backend.search_memories(query=query, user_id=user_id, limit=limit)

@@ -3,13 +3,14 @@ from __future__ import annotations
 import json
 import threading
 import urllib.parse
-from dataclasses import field
+from collections.abc import Callable
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
-from typing import Callable
+from typing import ClassVar
 
+from memdeck.backends import build_backend
 from memdeck.backends.base import (
     AuthError,
     BackendError,
@@ -18,7 +19,6 @@ from memdeck.backends.base import (
     NotFoundError,
     UnsupportedSearchError,
 )
-from memdeck.backends import build_backend
 from memdeck.config import (
     Config,
     Mem0Settings,
@@ -138,13 +138,11 @@ class Handler(BaseHTTPRequestHandler):
         if site is not None and site not in ("same-origin", "none"):
             return False
         content_type = self.headers.get("Content-Type", "")
-        if content_type.split(";")[0].strip().lower() != "application/json":
-            return False
-        return True
+        return content_type.split(";")[0].strip().lower() == "application/json"
 
     # -- routing ----------------------------------------------------------
 
-    STATIC_FILES = {
+    STATIC_FILES: ClassVar[dict] = {
         "/": ("index.html", "text/html; charset=utf-8"),
         "/index.html": ("index.html", "text/html; charset=utf-8"),
         "/app.js": ("app.js", "application/javascript; charset=utf-8"),
@@ -167,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/memories":
                 self._list_memories(params)
             elif path.startswith("/api/memories/"):
-                mem_id = path[len("/api/memories/"):]
+                mem_id = path[len("/api/memories/") :]
                 self._send_json(record_to_json(self.state.engine.get(mem_id)))
             elif path == "/api/search":
                 self._search(params)
@@ -222,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if self.path.startswith("/api/memories/"):
-                mem_id = self.path[len("/api/memories/"):]
+                mem_id = self.path[len("/api/memories/") :]
                 record = self.state.engine.update(
                     mem_id, content=body.get("content", ""), metadata=body.get("metadata") or {}
                 )
@@ -241,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if self.path.startswith("/api/memories/"):
-                mem_id = self.path[len("/api/memories/"):]
+                mem_id = self.path[len("/api/memories/") :]
                 self.state.engine.delete(mem_id)
                 self._send_json({"ok": True})
             else:
@@ -257,7 +255,12 @@ class Handler(BaseHTTPRequestHandler):
             self._error(404, "not found")
             return
         name, content_type = entry
-        body = resources.files("memdeck").joinpath("web", name).read_text(encoding="utf-8").encode("utf-8")
+        body = (
+            resources.files("memdeck")
+            .joinpath("web", name)
+            .read_text(encoding="utf-8")
+            .encode("utf-8")
+        )
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -353,7 +356,9 @@ class Handler(BaseHTTPRequestHandler):
             filters = MemoryFilters(
                 category=params.get("category"),
                 category_key=self.state.config.ui.category_key,
-                date_from=date.fromisoformat(params["date_from"]) if "date_from" in params else None,
+                date_from=date.fromisoformat(params["date_from"])
+                if "date_from" in params
+                else None,
                 date_to=date.fromisoformat(params["date_to"]) if "date_to" in params else None,
             )
         except ValueError:
@@ -383,8 +388,13 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json({"results": [record_to_json(r) for r in records]})
 
 
-def run_server(host: str, port: int, config_path: str | None,
-               open_browser: bool = True, force_setup: bool = False) -> None:
+def run_server(
+    host: str,
+    port: int,
+    config_path: str | None,
+    open_browser: bool = True,
+    force_setup: bool = False,
+) -> None:
     from memdeck.config import default_path
 
     path = Path(config_path) if config_path else None
@@ -396,7 +406,9 @@ def run_server(host: str, port: int, config_path: str | None,
     def factory() -> MemoryBackend:
         return build_backend(load_config(path))
 
-    state = AppState(config=config, config_file=file, backend_factory=factory, force_setup=force_setup)
+    state = AppState(
+        config=config, config_file=file, backend_factory=factory, force_setup=force_setup
+    )
     server = MemDeckServer((host, port), state)
     print(f"memdeck listening on http://{host}:{port}")
     if open_browser:

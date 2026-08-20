@@ -1,6 +1,5 @@
 import json
 import stat
-from pathlib import Path
 
 from memdeck.config import Config, Mem0Settings, is_complete, load_config, save_config
 

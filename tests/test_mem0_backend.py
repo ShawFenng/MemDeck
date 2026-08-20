@@ -12,13 +12,21 @@ API_KEY = "test-key-123"
 
 MEMORIES = {
     "m1": {
-        "id": "m1", "memory": "likes tea", "metadata": {"category": "preference"},
-        "created_at": "2026-08-19T06:51:16.440734Z", "updated_at": "2026-08-19T06:51:16.440734Z",
-        "user_id": "u1", "agent_id": "a1", "hash": "h1",
+        "id": "m1",
+        "memory": "likes tea",
+        "metadata": {"category": "preference"},
+        "created_at": "2026-08-19T06:51:16.440734Z",
+        "updated_at": "2026-08-19T06:51:16.440734Z",
+        "user_id": "u1",
+        "agent_id": "a1",
+        "hash": "h1",
     },
     "m2": {
-        "id": "m2", "memory": "no tz info", "metadata": {},
-        "created_at": "2026-08-18T08:00:00", "updated_at": "2026-08-18T08:00:00",
+        "id": "m2",
+        "memory": "no tz info",
+        "metadata": {},
+        "created_at": "2026-08-18T08:00:00",
+        "updated_at": "2026-08-18T08:00:00",
         "user_id": "u1",
     },
 }
@@ -66,8 +74,11 @@ class MockMem0(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length))
         assert "messages" in body  # mem0 wire format
         new = {
-            "id": "m3", "memory": body["messages"][0]["content"], "metadata": {},
-            "created_at": "2026-08-20T00:00:00Z", "updated_at": "2026-08-20T00:00:00Z",
+            "id": "m3",
+            "memory": body["messages"][0]["content"],
+            "metadata": {},
+            "created_at": "2026-08-20T00:00:00Z",
+            "updated_at": "2026-08-20T00:00:00Z",
         }
         self._json({"results": [new]})
 

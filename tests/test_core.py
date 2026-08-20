@@ -1,7 +1,13 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 
-from memdeck.backends.base import MemoryFilters, MemoryRecord
-from memdeck.core import record_to_json
+from fake_backend import FakeBackend
+from memdeck.backends.base import (
+    BackendCapabilities,
+    MemoryFilters,
+    MemoryRecord,
+    UnsupportedSearchError,
+)
+from memdeck.core import QueryEngine, record_to_json
 
 
 def test_record_to_json_roundtrip():
@@ -28,26 +34,23 @@ def test_filters_active():
     assert not MemoryFilters(category_key="category").active()
 
 
-from datetime import date, datetime, time, timedelta, timezone
-
-from memdeck.backends.base import BackendCapabilities, MemoryFilters, MemoryRecord, UnsupportedSearchError
-from memdeck.core import QueryEngine
-
-from fake_backend import FakeBackend
-
 LOCAL_TZ = datetime.now().astimezone().tzinfo
 
 
 def record(id_, category, day, hour=10):
     return MemoryRecord(
-        id=id_, content=f"m{id_}", metadata={"category": category},
+        id=id_,
+        content=f"m{id_}",
+        metadata={"category": category},
         created_at=datetime(2026, 8, day, hour, tzinfo=timezone.utc),
     )
 
 
 def populated(n_extra=0):
     records = [
-        record("1", "a", 18), record("2", "a", 19), record("3", "b", 19),
+        record("1", "a", 18),
+        record("2", "a", 19),
+        record("3", "b", 19),
     ] + [record(f"x{i}", "bulk", 17) for i in range(n_extra)]
     return FakeBackend(records)
 
@@ -78,10 +81,12 @@ def test_local_date_filter_local_tz_boundaries():
 
 
 def test_records_without_created_at_dropped_only_under_date_filter():
-    be = FakeBackend([
-        record("1", "a", 18),
-        MemoryRecord(id="2", content="no-time", metadata={"category": "a"}),
-    ])
+    be = FakeBackend(
+        [
+            record("1", "a", 18),
+            MemoryRecord(id="2", content="no-time", metadata={"category": "a"}),
+        ]
+    )
     all_ = QueryEngine(be).list(filters=MemoryFilters(category="a"))
     assert [r.id for r in all_.items] == ["1", "2"]  # category filter keeps it
     dated = QueryEngine(be).list(filters=MemoryFilters(date_from=date(2026, 8, 18)))
@@ -89,8 +94,9 @@ def test_records_without_created_at_dropped_only_under_date_filter():
 
 
 def test_server_side_filters_passthrough():
-    caps = BackendCapabilities(server_side_filters=True, semantic_search=True,
-                               create=True, update=True, delete=True)
+    caps = BackendCapabilities(
+        server_side_filters=True, semantic_search=True, create=True, update=True, delete=True
+    )
     be = populated()
     be._caps = caps
     engine = QueryEngine(be)

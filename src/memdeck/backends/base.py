@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import ClassVar, Any
+from typing import Any, ClassVar
 
 
 @dataclass(frozen=True)

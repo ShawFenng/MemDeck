@@ -72,9 +72,11 @@ class Mem0Backend(MemoryBackend):
                 return json.loads(resp.read().decode() or "{}")
         except urllib.error.HTTPError as e:
             raw = e.read().decode()
+            # Error bodies (real or mock) may be any non-JSON text: degrade to a
+            # text payload instead of letting a parse failure crash the error path.
             try:
                 payload = json.loads(raw)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 payload = {"error": raw}
             if e.code in (401, 403):
                 raise AuthError("mem0 rejected the credentials", detail=str(payload)) from e
@@ -99,10 +101,12 @@ class Mem0Backend(MemoryBackend):
 
     # -- MemoryBackend ---------------------------------------------------
 
-    def list_memories(self, *, page=1, page_size=50, user_id=None,
-                      filters: MemoryFilters | None = None) -> Page:
+    def list_memories(
+        self, *, page=1, page_size=50, user_id=None, filters: MemoryFilters | None = None
+    ) -> Page:
         payload = self._api(
-            "GET", "/v1/memories/",
+            "GET",
+            "/v1/memories/",
             params={"page": page, "page_size": page_size, "user_id": user_id},
         )
         items = [self._to_record(m) for m in payload.get("results", [])]
@@ -111,7 +115,9 @@ class Mem0Backend(MemoryBackend):
     def get_memory(self, mem_id: str) -> MemoryRecord:
         return self._to_record(self._api("GET", f"/v1/memories/{mem_id}"))
 
-    def create_memory(self, *, content, user_id=None, agent_id=None, metadata=None) -> list[MemoryRecord]:
+    def create_memory(
+        self, *, content, user_id=None, agent_id=None, metadata=None
+    ) -> list[MemoryRecord]:
         body: dict = {"messages": [{"role": "user", "content": content}]}
         if user_id:
             body["user_id"] = user_id
@@ -124,7 +130,9 @@ class Mem0Backend(MemoryBackend):
 
     def update_memory(self, mem_id: str, *, content: str, metadata: dict) -> MemoryRecord:
         return self._to_record(
-            self._api("PUT", f"/v1/memories/{mem_id}", body={"memory": content, "metadata": metadata})
+            self._api(
+                "PUT", f"/v1/memories/{mem_id}", body={"memory": content, "metadata": metadata}
+            )
         )
 
     def delete_memory(self, mem_id: str) -> None:
@@ -132,7 +140,8 @@ class Mem0Backend(MemoryBackend):
 
     def search_memories(self, *, query: str, user_id=None, limit=50) -> list[MemoryRecord]:
         payload = self._api(
-            "GET", "/v1/memories/search/",
+            "GET",
+            "/v1/memories/search/",
             params={"query": query, "page_size": limit, "user_id": user_id},
         )
         return [self._to_record(m) for m in payload.get("results", [])]

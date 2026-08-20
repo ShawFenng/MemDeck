@@ -4,6 +4,8 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from fake_backend import FakeBackend
 from memdeck.backends.base import BackendError, MemoryRecord
 from memdeck.config import Config, Mem0Settings
@@ -12,17 +14,27 @@ from memdeck.server import AppState, MemDeckServer
 
 def make_record(id_="1", content="hello", category=None):
     meta = {"category": category} if category else {}
-    return MemoryRecord(id=id_, content=content, metadata=meta,
-                        created_at=datetime(2026, 8, 19, tzinfo=timezone.utc), user_id="u1")
+    return MemoryRecord(
+        id=id_,
+        content=content,
+        metadata=meta,
+        created_at=datetime(2026, 8, 19, tzinfo=timezone.utc),
+        user_id="u1",
+    )
 
 
 class ServerFixture:
-    def __init__(self, records=None, configured=True, force_setup=False, tmp=None,
-                 backend_factory=None):
+    def __init__(
+        self, records=None, configured=True, force_setup=False, tmp=None, backend_factory=None
+    ):
         from fake_backend import FakeBackend
 
         self.records = records if records is not None else [make_record()]
-        cfg = Config(mem0=Mem0Settings(host="https://example", api_key="secret-key-123")) if configured else Config()
+        cfg = (
+            Config(mem0=Mem0Settings(host="https://example", api_key="secret-key-123"))
+            if configured
+            else Config()
+        )
         self.state = AppState(
             config=cfg,
             config_file=tmp or Path("/tmp/memdeck-test-config.json"),
@@ -43,9 +55,6 @@ class ServerFixture:
         data = resp.read().decode()
         conn.close()
         return resp.status, data
-
-
-import pytest
 
 
 @pytest.fixture
@@ -103,23 +112,20 @@ def test_get_missing_memory_404(srv):
 
 def test_post_creates_memory(srv):
     body = json.dumps({"content": "created", "user_id": "u1"})
-    status, data = srv.request("POST", "/api/memories", body,
-                               {"Content-Type": "application/json"})
+    status, data = srv.request("POST", "/api/memories", body, {"Content-Type": "application/json"})
     assert status == 200
     assert json.loads(data)["results"][0]["content"] == "created"
 
 
 def test_put_updates_memory(srv):
     body = json.dumps({"content": "edited", "metadata": {}})
-    status, data = srv.request("PUT", "/api/memories/1", body,
-                               {"Content-Type": "application/json"})
+    status, data = srv.request("PUT", "/api/memories/1", body, {"Content-Type": "application/json"})
     assert status == 200
     assert json.loads(data)["content"] == "edited"
 
 
 def test_delete_memory(srv):
-    status, _ = srv.request("DELETE", "/api/memories/1", None,
-                            {"Content-Type": "application/json"})
+    status, _ = srv.request("DELETE", "/api/memories/1", None, {"Content-Type": "application/json"})
     assert status == 200
 
 
@@ -156,34 +162,48 @@ def test_localhost_host_accepted(srv):
 
 def test_cross_origin_mutation_403(srv):
     body = json.dumps({"content": "x"})
-    status, _ = srv.request("POST", "/api/memories", body, {
-        "Content-Type": "application/json",
-        "Origin": "http://evil.example.com",
-    })
+    status, _ = srv.request(
+        "POST",
+        "/api/memories",
+        body,
+        {
+            "Content-Type": "application/json",
+            "Origin": "http://evil.example.com",
+        },
+    )
     assert status == 403
 
 
 def test_same_origin_mutation_allowed(srv):
     body = json.dumps({"content": "x"})
-    status, _ = srv.request("POST", "/api/memories", body, {
-        "Content-Type": "application/json",
-        "Origin": f"http://localhost:{srv.port}",
-    })
+    status, _ = srv.request(
+        "POST",
+        "/api/memories",
+        body,
+        {
+            "Content-Type": "application/json",
+            "Origin": f"http://localhost:{srv.port}",
+        },
+    )
     assert status == 200
 
 
 def test_cross_site_fetch_metadata_403(srv):
     body = json.dumps({"content": "x"})
-    status, _ = srv.request("POST", "/api/memories", body, {
-        "Content-Type": "application/json",
-        "Sec-Fetch-Site": "cross-site",
-    })
+    status, _ = srv.request(
+        "POST",
+        "/api/memories",
+        body,
+        {
+            "Content-Type": "application/json",
+            "Sec-Fetch-Site": "cross-site",
+        },
+    )
     assert status == 403
 
 
 def test_mutation_requires_json_content_type(srv):
-    status, _ = srv.request("POST", "/api/memories", "content=x",
-                            {"Content-Type": "text/plain"})
+    status, _ = srv.request("POST", "/api/memories", "content=x", {"Content-Type": "text/plain"})
     assert status == 403
 
 
@@ -209,14 +229,15 @@ def test_setup_status_when_unconfigured(tmp_path):
 
 
 def test_setup_status_when_configured(srv):
-    status, data = srv.request("GET", "/api/setup/status")
+    _, data = srv.request("GET", "/api/setup/status")
     assert json.loads(data)["needed"] is False
 
 
 def test_setup_complete_gated_when_configured(srv):
     body = json.dumps({"backend": "mem0", "host": "https://x", "api_key": "k2"})
-    status, _ = srv.request("POST", "/api/setup/complete", body,
-                            {"Content-Type": "application/json"})
+    status, _ = srv.request(
+        "POST", "/api/setup/complete", body, {"Content-Type": "application/json"}
+    )
     assert status == 403
 
 
@@ -227,12 +248,19 @@ def test_setup_complete_writes_config_and_reloads(tmp_path, monkeypatch):
     monkeypatch.setattr(server_mod, "build_backend", lambda cfg: FakeBackend())
     f = ServerFixture(configured=False, tmp=tmp_path / "config.json")
     try:
-        body = json.dumps({
-            "backend": "mem0", "host": "https://real", "api_key": "new-key",
-            "user_id": "u9", "agent_id": "a9", "category_key": "__strategy__",
-        })
-        status, data = f.request("POST", "/api/setup/complete", body,
-                                 {"Content-Type": "application/json"})
+        body = json.dumps(
+            {
+                "backend": "mem0",
+                "host": "https://real",
+                "api_key": "new-key",
+                "user_id": "u9",
+                "agent_id": "a9",
+                "category_key": "__strategy__",
+            }
+        )
+        status, data = f.request(
+            "POST", "/api/setup/complete", body, {"Content-Type": "application/json"}
+        )
         assert status == 200
         import stat as stat_m
 
@@ -241,8 +269,9 @@ def test_setup_complete_writes_config_and_reloads(tmp_path, monkeypatch):
         assert f.state.configured() is True
         assert f.state.config.ui.category_key == "__strategy__"
         # gating flips on after configuration
-        status, _ = f.request("POST", "/api/setup/complete", body,
-                              {"Content-Type": "application/json"})
+        status, _ = f.request(
+            "POST", "/api/setup/complete", body, {"Content-Type": "application/json"}
+        )
         assert status == 403
         # secret never echoed
         status, data = f.request("GET", "/api/config")

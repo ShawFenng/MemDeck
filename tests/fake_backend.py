@@ -23,7 +23,10 @@ DEFAULT_CAPS = BackendCapabilities(
 
 
 def _matches(record: MemoryRecord, filters: MemoryFilters) -> bool:
-    if filters.category is not None and record.metadata.get(filters.category_key) != filters.category:
+    if (
+        filters.category is not None
+        and record.metadata.get(filters.category_key) != filters.category
+    ):
         return False
     if filters.date_from is not None or filters.date_to is not None:
         if record.created_at is None:
@@ -71,13 +74,20 @@ class FakeBackend(MemoryBackend):
             raise NotFoundError(f"memory not found: {mem_id}")
         return self._records[mem_id]
 
-    def create_memory(self, *, content, user_id=None, agent_id=None, metadata=None) -> list[MemoryRecord]:
+    def create_memory(
+        self, *, content, user_id=None, agent_id=None, metadata=None
+    ) -> list[MemoryRecord]:
         mem_id = str(self._next_id)
         self._next_id += 1
         now = datetime.now(timezone.utc)
         record = MemoryRecord(
-            id=mem_id, content=content, metadata=metadata or {}, created_at=now,
-            updated_at=now, user_id=user_id, agent_id=agent_id,
+            id=mem_id,
+            content=content,
+            metadata=metadata or {},
+            created_at=now,
+            updated_at=now,
+            user_id=user_id,
+            agent_id=agent_id,
         )
         self._records[mem_id] = record
         return [record]
