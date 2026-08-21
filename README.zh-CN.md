@@ -19,15 +19,42 @@ AI 智能体记忆。
 
 ## 安装与运行
 
-要求 Python 3.10+。零运行时依赖。
+**前置条件：** Python 3.10+（已测试 3.10–3.13）。零运行时依赖 —
+MemDeck 纯标准库实现。
+
+**推荐使用 [pipx](https://pipx.pypa.io) 安装** — 独立环境，
+`memdeck` 命令直接进入 PATH：
 
 ```bash
-pipx install .        # 或者：pip install .
+# 直接从本仓库安装，无需 clone
+pipx install git+https://github.com/ShawFenng/MemDeck
+
+# 或从本地 clone 安装（便于本地改造）
+git clone https://github.com/ShawFenng/MemDeck && cd MemDeck
+pipx install .
+```
+
+**其他方式：**
+
+```bash
+# uv 用户
+uv tool install git+https://github.com/ShawFenng/MemDeck
+
+# 普通 pip（安装到当前对应环境）
+pip install git+https://github.com/ShawFenng/MemDeck
+```
+
+后续升级使用 `pipx upgrade memdeck`（或 `uv tool upgrade memdeck`）。
+
+**运行：**
+
+```bash
 memdeck               # 打开 http://localhost:8765
 ```
 
 首次运行时 MemDeck 会显示配置向导：选择后端、输入服务器地址和 API 密钥、
 测试连接、保存。配置文件写入 `~/.memdeck/config.json`（权限 0600）。
+不想走向导？仅用环境变量即可完成全部配置、无需任何配置文件 — 见下文。
 
 ## 配置
 
@@ -74,7 +101,15 @@ memdeck               # 打开 http://localhost:8765
 
 ## 截图
 
-TODO（在更大范围宣传之前补充）
+首次运行的配置向导 — 连接你的记忆后端，测试，即用：
+
+![配置向导](docs/screenshots/wizard.png)
+
+主界面 — 分类标签与配色从你的数据中动态发现，并非硬编码：
+
+![主界面](docs/screenshots/main.png)
+
+（截图为针对 mock 后端的演示数据。）
 
 ## 新增后端
 

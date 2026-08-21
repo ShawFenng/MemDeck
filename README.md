@@ -17,16 +17,43 @@ across multiple backends — from your own machine.
 
 ## Install & run
 
-Requires Python 3.10+. Zero runtime dependencies.
+**Prerequisites:** Python 3.10+ (3.10–3.13 tested). Zero runtime dependencies —
+MemDeck is pure standard library.
+
+**Install with [pipx](https://pipx.pypa.io) (recommended)** — isolated
+environment, `memdeck` on your PATH:
 
 ```bash
-pipx install .        # or: pip install .
+# Straight from this repository, no clone needed
+pipx install git+https://github.com/ShawFenng/MemDeck
+
+# Or from a local clone (useful when hacking on it)
+git clone https://github.com/ShawFenng/MemDeck && cd MemDeck
+pipx install .
+```
+
+**Alternatives:**
+
+```bash
+# uv users
+uv tool install git+https://github.com/ShawFenng/MemDeck
+
+# Plain pip (installs into the matching environment)
+pip install git+https://github.com/ShawFenng/MemDeck
+```
+
+Upgrade later with `pipx upgrade memdeck` (or `uv tool upgrade memdeck`).
+
+**Run:**
+
+```bash
 memdeck               # opens http://localhost:8765
 ```
 
 On first run MemDeck shows a setup wizard: pick a backend, enter the server URL
 and API key, test the connection, save. The config lands in
-`~/.memdeck/config.json` (mode 0600).
+`~/.memdeck/config.json` (mode 0600). No wizard on the path? A complete
+environment-variable setup works without any config file — see below.
 
 ## Configuration
 
@@ -74,7 +101,16 @@ by hermes-era agents.
 
 ## Screenshots
 
-TODO (add before wider announcement)
+First-run setup wizard — connect your memory backend, test, and go:
+
+![Setup wizard](docs/screenshots/wizard.png)
+
+The main UI — category chips and colors are discovered from your data, not
+hardcoded:
+
+![Main UI](docs/screenshots/main.png)
+
+(Screenshots show demo data against a mock backend.)
 
 ## Adding a backend
 
