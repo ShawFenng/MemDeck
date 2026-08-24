@@ -325,6 +325,127 @@ def test_setup_probe_passes_user_id(tmp_path, monkeypatch):
         f.close()
 
 
+def test_settings_status_reports_source_and_no_secret(srv):
+    status, data = srv.request("GET", "/api/settings")
+    assert status == 200
+    payload = json.loads(data)
+    assert payload["configured"] is True
+    assert payload["api_key_set"] is True
+    assert payload["api_key_source"] == "config"
+    assert payload["host"] == "https://example"
+    assert "secret-key-123" not in data
+
+
+def test_settings_status_env_source(srv, monkeypatch):
+    monkeypatch.setenv("MEMDECK_MEM0_API_KEY", "env-key")
+    _, data = srv.request("GET", "/api/settings")
+    assert json.loads(data)["api_key_source"] == "env"
+
+
+def test_update_api_key_gated_when_unconfigured(tmp_path):
+    f = ServerFixture(configured=False, tmp=tmp_path / "config.json")
+    try:
+        body = json.dumps({"current_api_key": "", "new_api_key": "k"})
+        status, _ = f.request(
+            "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
+        )
+        assert status == 403
+    finally:
+        f.close()
+
+
+def test_update_api_key_conflicts_when_env_pinned(srv, monkeypatch):
+    monkeypatch.setenv("MEMDECK_MEM0_API_KEY", "env-key")
+    body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": "k2"})
+    status, _ = srv.request(
+        "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
+    )
+    assert status == 409
+
+
+def test_update_api_key_rejects_missing_or_wrong_current_key(srv):
+    for current in ("", "wrong-key"):
+        body = json.dumps({"current_api_key": current, "new_api_key": "k2"})
+        status, _ = srv.request(
+            "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
+        )
+        assert status == 403
+
+
+def test_update_api_key_requires_new_key(srv):
+    body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": ""})
+    status, _ = srv.request(
+        "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
+    )
+    assert status == 400
+
+
+def test_update_api_key_cross_origin_403(srv):
+    body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": "k2"})
+    status, _ = srv.request(
+        "POST",
+        "/api/settings/api_key",
+        body,
+        {"Content-Type": "application/json", "Origin": "http://evil.example.com"},
+    )
+    assert status == 403
+
+
+def test_update_api_key_probe_failure_400(tmp_path, monkeypatch):
+    import memdeck.server as server_mod
+
+    class RejectingBackend(FakeBackend):
+        def list_memories(self, **kwargs):
+            raise BackendError("probe rejected")
+
+    monkeypatch.setattr(server_mod, "build_backend", lambda cfg: RejectingBackend())
+    file = tmp_path / "config.json"
+    f = ServerFixture(tmp=file)
+    try:
+        body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": "k2"})
+        status, data = f.request(
+            "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
+        )
+        assert status == 400
+        assert "probe rejected" in data
+        assert not file.exists()
+    finally:
+        f.close()
+
+
+def test_update_api_key_writes_file_preserves_fields_and_rebuilds(tmp_path, monkeypatch):
+    import memdeck.server as server_mod
+    from memdeck.config import save_config
+
+    monkeypatch.setattr(server_mod, "build_backend", lambda cfg: FakeBackend())
+    file = tmp_path / "config.json"
+    save_config(
+        Config(
+            mem0=Mem0Settings(host="https://example", api_key="secret-key-123", user_id="file-user")
+        ),
+        file,
+    )
+    # An env override for another field must not get baked into the file.
+    monkeypatch.setenv("MEMDECK_MEM0_USER_ID", "env-user")
+    f = ServerFixture(tmp=file)
+    try:
+        body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": "rotated-key"})
+        status, data = f.request(
+            "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
+        )
+        assert status == 200
+        on_disk = json.loads(file.read_text())
+        assert on_disk["mem0"]["api_key"] == "rotated-key"
+        assert on_disk["mem0"]["user_id"] == "file-user"
+        # live state reloads with env applied and the backend is rebuilt
+        assert f.state.config.mem0.api_key == "rotated-key"
+        assert f.state.config.mem0.user_id == "env-user"
+        assert f.state._backend is None
+        assert "rotated-key" not in data
+    finally:
+        f.close()
+
+
 def test_index_served_as_html(srv):
     status, data = srv.request("GET", "/")
     assert status == 200

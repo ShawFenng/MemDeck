@@ -28,7 +28,7 @@ def default_path() -> Path:
     return Path.home() / ".memdeck" / "config.json"
 
 
-def load_config(path: Path | None = None) -> Config:
+def load_config(path: Path | None = None, apply_env: bool = True) -> Config:
     p = path or default_path()
     cfg = Config()
     if p.exists():
@@ -40,6 +40,8 @@ def load_config(path: Path | None = None) -> Config:
         for key, value in raw.get("ui", {}).items():
             if hasattr(cfg.ui, key):
                 setattr(cfg.ui, key, value)
+    if not apply_env:
+        return cfg
     env = os.environ.get
     if env("MEMDECK_BACKEND"):
         cfg.backend = env("MEMDECK_BACKEND")
@@ -58,6 +60,10 @@ def load_config(path: Path | None = None) -> Config:
 
 def is_complete(cfg: Config) -> bool:
     return bool(cfg.backend and cfg.mem0.host and cfg.mem0.api_key)
+
+
+def api_key_overridden_by_env() -> bool:
+    return bool(os.environ.get("MEMDECK_MEM0_API_KEY"))
 
 
 def save_config(cfg: Config, path: Path | None = None) -> Path:

@@ -56,7 +56,10 @@
 <div class="app" id="appView" hidden>
   <div class="sidebar">
     <div class="sidebar-header">
-      <div class="logo"><span class="logo-dot"></span>MemDeck</div>
+      <div class="header-row">
+        <div class="logo"><span class="logo-dot"></span>MemDeck</div>
+        <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings">&#9881;&#65038;</button>
+      </div>
       <div class="subtitle">Your memories, your control</div>
       <button class="btn btn-primary" id="newBtn">+ New memory</button>
       <div class="search-box">
@@ -97,6 +100,31 @@
     </div>
   </div>
 </div>
+
+<!-- Settings modal -->
+<section id="settingsView" class="modal" hidden>
+  <div class="setup-card settings-card">
+    <div class="settings-title">Settings</div>
+    <div class="form-group">
+      <label for="stHost">Server URL</label>
+      <input type="text" id="stHost" disabled>
+    </div>
+    <div class="form-group">
+      <label for="stCurrentKey">Current API key</label>
+      <input type="password" id="stCurrentKey" autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label for="stNewKey">New API key</label>
+      <input type="password" id="stNewKey" autocomplete="off" placeholder="Stored locally, never sent anywhere else">
+      <div class="hint" id="stEnvHint" hidden>The API key is pinned by the <code>MEMDECK_MEM0_API_KEY</code> environment variable — manage it there instead.</div>
+    </div>
+    <div class="setup-actions">
+      <button class="btn" id="stCancelBtn">Cancel</button>
+      <button class="btn btn-primary" id="stSaveBtn">Update key</button>
+    </div>
+    <div class="setup-msg" id="stMsg"></div>
+  </div>
+</section>
 
 <div class="toast" id="toast"></div>
 <script src="/app.js"></script>

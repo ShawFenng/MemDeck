@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import json
 import threading
 import urllib.parse
@@ -23,6 +24,7 @@ from memdeck.config import (
     Config,
     Mem0Settings,
     UISettings,
+    api_key_overridden_by_env,
     is_complete,
     load_config,
     mode_too_open,
@@ -184,6 +186,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._search(params)
             elif path == "/api/setup/status":
                 self._send_setup_status()
+            elif path == "/api/settings":
+                self._send_settings_status()
             else:
                 self._error(404, "not found")
         except BackendError as e:
@@ -214,6 +218,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._setup_complete(body, save=False)
             elif self.path == "/api/setup/complete":
                 self._setup_complete(body, save=True)
+            elif self.path == "/api/settings/api_key":
+                self._update_api_key(body)
             else:
                 self._error(404, "not found")
         except BackendError as e:
@@ -362,6 +368,54 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": True})
         else:
             self._send_json({"ok": True})
+
+    def _send_settings_status(self):
+        cfg = self.state.config
+        self._send_json(
+            {
+                "configured": self.state.configured(),
+                "api_key_set": bool(cfg.mem0.api_key),
+                "api_key_source": "env" if api_key_overridden_by_env() else "config",
+                "host": cfg.mem0.host or None,
+            }
+        )
+
+    def _update_api_key(self, body: dict) -> None:
+        if not self.state.configured():
+            self._error(403, "no configuration to update; complete setup first")
+            return
+        if api_key_overridden_by_env():
+            self._error(
+                409,
+                "the API key is pinned by the MEMDECK_MEM0_API_KEY environment variable",
+                "Unset the variable and restart memdeck to manage the key here",
+            )
+            return
+        current = body.get("current_api_key") or ""
+        new_key = body.get("new_api_key") or ""
+        if not new_key:
+            self._error(400, "new_api_key is required")
+            return
+        if not hmac.compare_digest(
+            current.encode("utf-8"), self.state.config.mem0.api_key.encode("utf-8")
+        ):
+            self._error(403, "current API key does not match")
+            return
+        # Base the candidate on the on-disk config so environment-derived values
+        # of other fields do not get baked into the file.
+        candidate = load_config(self.state.config_file, apply_env=False)
+        candidate.mem0.api_key = new_key
+        try:
+            probe = build_backend(candidate)
+            # Same identifier forwarding rule as the setup wizard probe.
+            probe.list_memories(page=1, page_size=1, user_id=candidate.mem0.user_id or None)
+        except BackendError as e:
+            self._error(400, e.message, e.detail)
+            return
+        save_config(candidate, self.state.config_file)
+        self.state.config = load_config(self.state.config_file)
+        self.state.rebuild_backend()
+        self._send_json({"ok": True})
 
     def _list_memories(self, params):
         try:

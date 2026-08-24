@@ -109,9 +109,70 @@ function renderSetup(status) {
   };
 }
 
+async function openSettings() {
+  const view = document.getElementById("settingsView");
+  const msg = document.getElementById("stMsg");
+  let info;
+  try {
+    info = await jfetch("/api/settings");
+  } catch (e) {
+    toast("Cannot load settings: " + e.message, "error");
+    return;
+  }
+  document.getElementById("stHost").value = info.host || "";
+  document.getElementById("stCurrentKey").value = "";
+  document.getElementById("stNewKey").value = "";
+  const envPinned = info.api_key_source === "env";
+  document.getElementById("stEnvHint").hidden = !envPinned;
+  document.getElementById("stCurrentKey").disabled = envPinned;
+  document.getElementById("stNewKey").disabled = envPinned;
+  document.getElementById("stSaveBtn").disabled = envPinned;
+  msg.textContent = "";
+  msg.className = "setup-msg";
+  view.hidden = false;
+  document.getElementById("stCurrentKey").focus();
+}
+
+function closeSettings() {
+  document.getElementById("settingsView").hidden = true;
+}
+
+async function saveApiKey() {
+  const msg = document.getElementById("stMsg");
+  const current = document.getElementById("stCurrentKey").value.trim();
+  const next = document.getElementById("stNewKey").value.trim();
+  if (!next) { msg.textContent = "New API key is required"; msg.className = "setup-msg err"; return; }
+  if (!current) { msg.textContent = "Current API key is required"; msg.className = "setup-msg err"; return; }
+  msg.textContent = "Updating...";
+  msg.className = "setup-msg";
+  try {
+    await jfetch("/api/settings/api_key", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current_api_key: current, new_api_key: next }),
+    });
+    closeSettings();
+    toast("API key updated");
+    state.config = await jfetch("/api/config");
+    loadMemories();
+  } catch (e) {
+    msg.textContent = "Failed: " + e.message;
+    msg.className = "setup-msg err";
+  }
+}
+
 async function enterApp() {
   state.config = await jfetch("/api/config");
   document.getElementById("appView").hidden = false;
+  document.getElementById("settingsBtn").addEventListener("click", openSettings);
+  document.getElementById("stCancelBtn").addEventListener("click", closeSettings);
+  document.getElementById("stSaveBtn").addEventListener("click", saveApiKey);
+  document.getElementById("settingsView").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeSettings();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !document.getElementById("settingsView").hidden) closeSettings();
+  });
 
   const input = document.getElementById("searchInput");
   if (!state.config.capabilities.semantic_search) {
