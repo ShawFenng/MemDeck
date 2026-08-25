@@ -39,6 +39,13 @@ body {
   display: flex; flex-direction: column; overflow: hidden;
 }
 .sidebar-header { padding: 20px; border-bottom: 1px solid var(--border); }
+.header-row { display: flex; justify-content: space-between; align-items: center; }
+.icon-btn {
+  width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.6); cursor: pointer; font-size: 15px; line-height: 1;
+  color: var(--muted); transition: all 0.2s; display: inline-flex; align-items: center; justify-content: center;
+}
+.icon-btn:hover { border-color: var(--accent); color: var(--accent); }
 
 .logo {
   font-size: 20px; font-weight: 700;
@@ -212,6 +219,18 @@ textarea:focus, input:focus, select:focus { border-color: var(--accent); box-sha
 .setup-msg.err { color: #ef4444; }
 .hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
 .hint code { background: rgba(0, 0, 0, 0.05); padding: 1px 4px; border-radius: 4px; }
+
+.modal {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(248, 247, 244, 0.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.settings-card { width: 400px; }
+.settings-title {
+  font-size: 18px; font-weight: 700; margin-bottom: 20px;
+  background: linear-gradient(135deg, #8b5cf6, #ec4899);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
 
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
