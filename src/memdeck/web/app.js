@@ -120,17 +120,15 @@ async function openSettings() {
     return;
   }
   document.getElementById("stHost").value = info.host || "";
-  document.getElementById("stCurrentKey").value = "";
   document.getElementById("stNewKey").value = "";
   const envPinned = info.api_key_source === "env";
   document.getElementById("stEnvHint").hidden = !envPinned;
-  document.getElementById("stCurrentKey").disabled = envPinned;
   document.getElementById("stNewKey").disabled = envPinned;
   document.getElementById("stSaveBtn").disabled = envPinned;
   msg.textContent = "";
   msg.className = "setup-msg";
   view.hidden = false;
-  document.getElementById("stCurrentKey").focus();
+  document.getElementById("stNewKey").focus();
 }
 
 function closeSettings() {
@@ -139,17 +137,15 @@ function closeSettings() {
 
 async function saveApiKey() {
   const msg = document.getElementById("stMsg");
-  const current = document.getElementById("stCurrentKey").value.trim();
   const next = document.getElementById("stNewKey").value.trim();
   if (!next) { msg.textContent = "New API key is required"; msg.className = "setup-msg err"; return; }
-  if (!current) { msg.textContent = "Current API key is required"; msg.className = "setup-msg err"; return; }
   msg.textContent = "Updating...";
   msg.className = "setup-msg";
   try {
     await jfetch("/api/settings/api_key", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ current_api_key: current, new_api_key: next }),
+      body: JSON.stringify({ new_api_key: next }),
     });
     closeSettings();
     toast("API key updated");

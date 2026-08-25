@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hmac
 import json
 import threading
 import urllib.parse
@@ -391,15 +390,9 @@ class Handler(BaseHTTPRequestHandler):
                 "Unset the variable and restart memdeck to manage the key here",
             )
             return
-        current = body.get("current_api_key") or ""
         new_key = body.get("new_api_key") or ""
         if not new_key:
             self._error(400, "new_api_key is required")
-            return
-        if not hmac.compare_digest(
-            current.encode("utf-8"), self.state.config.mem0.api_key.encode("utf-8")
-        ):
-            self._error(403, "current API key does not match")
             return
         # Base the candidate on the on-disk config so environment-derived values
         # of other fields do not get baked into the file.

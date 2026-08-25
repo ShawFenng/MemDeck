@@ -345,7 +345,7 @@ def test_settings_status_env_source(srv, monkeypatch):
 def test_update_api_key_gated_when_unconfigured(tmp_path):
     f = ServerFixture(configured=False, tmp=tmp_path / "config.json")
     try:
-        body = json.dumps({"current_api_key": "", "new_api_key": "k"})
+        body = json.dumps({"new_api_key": "k"})
         status, _ = f.request(
             "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
         )
@@ -356,24 +356,15 @@ def test_update_api_key_gated_when_unconfigured(tmp_path):
 
 def test_update_api_key_conflicts_when_env_pinned(srv, monkeypatch):
     monkeypatch.setenv("MEMDECK_MEM0_API_KEY", "env-key")
-    body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": "k2"})
+    body = json.dumps({"new_api_key": "k2"})
     status, _ = srv.request(
         "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
     )
     assert status == 409
 
 
-def test_update_api_key_rejects_missing_or_wrong_current_key(srv):
-    for current in ("", "wrong-key"):
-        body = json.dumps({"current_api_key": current, "new_api_key": "k2"})
-        status, _ = srv.request(
-            "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
-        )
-        assert status == 403
-
-
 def test_update_api_key_requires_new_key(srv):
-    body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": ""})
+    body = json.dumps({"new_api_key": ""})
     status, _ = srv.request(
         "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
     )
@@ -381,7 +372,7 @@ def test_update_api_key_requires_new_key(srv):
 
 
 def test_update_api_key_cross_origin_403(srv):
-    body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": "k2"})
+    body = json.dumps({"new_api_key": "k2"})
     status, _ = srv.request(
         "POST",
         "/api/settings/api_key",
@@ -402,7 +393,7 @@ def test_update_api_key_probe_failure_400(tmp_path, monkeypatch):
     file = tmp_path / "config.json"
     f = ServerFixture(tmp=file)
     try:
-        body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": "k2"})
+        body = json.dumps({"new_api_key": "k2"})
         status, data = f.request(
             "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
         )
@@ -429,7 +420,8 @@ def test_update_api_key_writes_file_preserves_fields_and_rebuilds(tmp_path, monk
     monkeypatch.setenv("MEMDECK_MEM0_USER_ID", "env-user")
     f = ServerFixture(tmp=file)
     try:
-        body = json.dumps({"current_api_key": "secret-key-123", "new_api_key": "rotated-key"})
+        # No current-key confirmation is required — only the new key.
+        body = json.dumps({"new_api_key": "rotated-key"})
         status, data = f.request(
             "POST", "/api/settings/api_key", body, {"Content-Type": "application/json"}
         )

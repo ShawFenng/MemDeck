@@ -84,8 +84,8 @@ Environment variables override the file — a complete env-only setup needs no f
 | `MEMDECK_CATEGORY_KEY` | `ui.category_key` |
 
 Need to rotate your API key? Use the in-app Settings panel (the ⚙ button in the
-sidebar): confirm the current key, enter the new one, and MemDeck validates the
-new key against the backend before saving — no restart needed. `memdeck --setup`
+sidebar): enter the new key and MemDeck validates it against the backend before
+saving — no restart needed. `memdeck --setup`
 still re-runs the full wizard, and direct edits to `~/.memdeck/config.json` take
 effect on the next start. While `MEMDECK_MEM0_API_KEY` is set, the panel defers
 to the environment. Category chips are derived from `metadata[category_key]` —
@@ -98,9 +98,9 @@ set it to `__strategy__` to manage memories written by hermes-era agents.
   checks) and DNS-rebinding attempts (Host header allowlist).
 - The setup API is only writable while unconfigured, so a malicious page cannot
   overwrite your configuration.
-- Changing the API key in Settings requires the current key (constant-time
-  compared), and the new key is probe-verified against the backend before
-  anything is saved.
+- Changing the API key in Settings is guarded by the same cross-origin checks
+  as every other mutation, and the new key is probe-verified against the
+  backend before anything is saved.
 - The API key is stored in `~/.memdeck/config.json` (0600) or supplied via
   environment variables; it is never rendered in the UI or returned by any API.
 - What MemDeck does **not** do: no telemetry, no logging of memory content,

@@ -84,9 +84,8 @@ memdeck               # 打开 http://localhost:8765
 | `MEMDECK_MEM0_AGENT_ID` | `mem0.agent_id` |
 | `MEMDECK_CATEGORY_KEY` | `ui.category_key` |
 
-需要更换 API 密钥？使用应用内的设置面板（侧栏的 ⚙ 按钮）：确认当前密钥、
-输入新密钥，MemDeck 会先向后端验证新密钥、通过后再保存 — 无需重启。
-`memdeck --setup` 仍会重新运行完整向导；直接编辑 `~/.memdeck/config.json`
+需要更换 API 密钥？使用应用内的设置面板（侧栏的 ⚙ 按钮）：输入新密钥，
+MemDeck 会先向后端验证新密钥、通过后再保存 — 无需重启。`memdeck --setup` 仍会重新运行完整向导；直接编辑 `~/.memdeck/config.json`
 的改动在下次启动时生效。当设置了 `MEMDECK_MEM0_API_KEY` 时，面板会以环境
 变量为准。分类标签来自 `metadata[category_key]` — 将其设为 `__strategy__`
 可管理由 hermes 时代智能体写入的记忆。
@@ -97,8 +96,8 @@ memdeck               # 打开 http://localhost:8765
 - 拒绝跨源写操作（Origin / `Sec-Fetch-Site` / `Content-Type` 检查）以及
   DNS 重绑定攻击（Host 头白名单）。
 - 配置（setup）API 仅在未配置状态下可写，因此恶意页面无法覆盖你的配置。
-- 在设置面板中修改 API 密钥需要提供当前密钥（恒时比较），且新密钥须通过
-  后端连通性验证后才会保存。
+- 在设置面板中修改 API 密钥与其他写操作一样受跨源检查保护，且新密钥须
+  通过后端连通性验证后才会保存。
 - API 密钥存储在 `~/.memdeck/config.json`（0600）或通过环境变量提供；
   绝不会在 UI 中渲染，也不会被任何 API 返回。
 - MemDeck **不做**的事情：无遥测、不记录记忆内容、除你配置的后端外
