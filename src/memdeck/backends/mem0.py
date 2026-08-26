@@ -20,6 +20,8 @@ from memdeck.backends.base import (
 from memdeck.config import Mem0Settings
 
 TIMEOUT = 30
+MAX_REDIRECTS = 5
+REDIRECT_CODES = (301, 302, 303, 307, 308)
 
 
 def _parse_mem0_time(ts: str | None) -> datetime | None:
@@ -59,36 +61,46 @@ class Mem0Backend(MemoryBackend):
         if params:
             url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(
-            url,
-            data=data,
-            method=method,
-            headers={
-                "Authorization": f"Bearer {self.settings.api_key}",
-                "Content-Type": "application/json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-                return json.loads(resp.read().decode() or "{}")
-        except urllib.error.HTTPError as e:
-            raw = e.read().decode()
-            # Error bodies (real or mock) may be any non-JSON text: degrade to a
-            # text payload instead of letting a parse failure crash the error path.
+        headers = {
+            "Authorization": f"Bearer {self.settings.api_key}",
+            "Content-Type": "application/json",
+        }
+        # urllib auto-follows redirects only for GET/HEAD; hosted mem0 gateways
+        # 307 non-GET calls (e.g. trailing-slash enforcement) which would
+        # otherwise surface as "mem0 HTTP 307", so follow them here.
+        for _ in range(MAX_REDIRECTS + 1):
+            req = urllib.request.Request(url, data=data, method=method, headers=headers)
             try:
-                payload = json.loads(raw)
-            except Exception:  # noqa: BLE001
-                payload = {"error": raw}
-            if e.code in (401, 403):
-                raise AuthError("mem0 rejected the credentials", detail=str(payload)) from e
-            if e.code == 404:
-                raise NotFoundError(f"memory not found: {path}") from e
-            raise BackendError(f"mem0 HTTP {e.code}", detail=str(payload)) from e
-        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
-            # HTTPError (subclass of URLError) is handled above; this also maps
-            # read-phase failures urllib does not wrap (RemoteDisconnected,
-            # IncompleteRead, timeouts, resets) and scheme-less URLs (ValueError).
-            raise BackendError(f"cannot reach mem0 server: {e}") from e
+                with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                    return json.loads(resp.read().decode() or "{}")
+            except urllib.error.HTTPError as e:
+                if e.code in REDIRECT_CODES and e.headers.get("Location"):
+                    next_url = urllib.parse.urljoin(url, e.headers["Location"])
+                    if urllib.parse.urlsplit(next_url).netloc != urllib.parse.urlsplit(url).netloc:
+                        # Never forward the bearer token to a different host.
+                        headers = {k: v for k, v in headers.items() if k != "Authorization"}
+                    if e.code in (303, 301, 302):
+                        method, data = "GET", None
+                    url = next_url
+                    continue
+                raw = e.read().decode()
+                # Error bodies (real or mock) may be any non-JSON text: degrade to a
+                # text payload instead of letting a parse failure crash the error path.
+                try:
+                    payload = json.loads(raw)
+                except Exception:  # noqa: BLE001
+                    payload = {"error": raw}
+                if e.code in (401, 403):
+                    raise AuthError("mem0 rejected the credentials", detail=str(payload)) from e
+                if e.code == 404:
+                    raise NotFoundError(f"memory not found: {path}") from e
+                raise BackendError(f"mem0 HTTP {e.code}", detail=str(payload)) from e
+            except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
+                # HTTPError (subclass of URLError) is handled above; this also maps
+                # read-phase failures urllib does not wrap (RemoteDisconnected,
+                # IncompleteRead, timeouts, resets) and scheme-less URLs (ValueError).
+                raise BackendError(f"cannot reach mem0 server: {e}") from e
+        raise BackendError(f"mem0 redirect loop exceeded {MAX_REDIRECTS} hops")
 
     @staticmethod
     def _to_record(d: dict) -> MemoryRecord:
