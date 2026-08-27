@@ -268,3 +268,18 @@ def test_search_without_identifier_maps_400(om):
     with pytest.raises(BackendError) as ei:
         om.search_memories(query="anything")
     assert "filters" in (ei.value.detail or "")
+
+
+# ---- registration ----
+
+
+def test_registered_and_buildable():
+    from memdeck.backends import REGISTRY, build_backend
+    from memdeck.backends.openmemory import OpenMemoryBackend
+    from memdeck.config import Config
+
+    assert REGISTRY["openmemory"] is OpenMemoryBackend
+    be = build_backend(
+        Config(backend="openmemory", mem0=Mem0Settings(host="http://x", api_key="k"))
+    )
+    assert isinstance(be, OpenMemoryBackend) and be.settings.host == "http://x"
