@@ -4,6 +4,19 @@ A backend is a class implementing `memdeck.backends.base.MemoryBackend` plus one
 registry entry. The in-memory reference implementation is
 [`tests/fake_backend.py`](../tests/fake_backend.py) — start there.
 
+## Built-in backends
+
+- **`mem0`** — the hosted API: `/v1/memories/` paths, `Authorization: Bearer`,
+  server-side pagination.
+- **`openmemory`** — self-hosted [OpenMemory](https://github.com/mem0ai/mem0)
+  (the docker stack): `X-API-Key` auth, no `/v1` prefix, no server-side
+  pagination (the server caps listing at 1000 memories; MemDeck paginates
+  locally), `POST /search` requiring a `user_id`/`agent_id` filter, and
+  updates that read the record back after the acknowledged PUT.
+
+Both share one wire layer ([`_mem0wire.py`](../src/memdeck/backends/_mem0wire.py))
+for timestamp parsing, document conversion and HTTP transport.
+
 ## Contract
 
 - Return `MemoryRecord` objects. Timestamps must be tz-aware (`datetime` with
