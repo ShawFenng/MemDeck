@@ -100,10 +100,7 @@ class MockOpenMemory(BaseHTTPRequestHandler):
             assert "messages" in body, "create must speak the messages wire format"
             if not any(body.get(k) for k in ("user_id", "agent_id", "run_id")):
                 self._json(
-                    {
-                        "detail": "At least one identifier (user_id, agent_id, run_id)"
-                        " is required."
-                    },
+                    {"detail": "At least one identifier (user_id, agent_id, run_id) is required."},
                     400,
                 )
                 return
@@ -165,9 +162,7 @@ def om():
     from memdeck.backends.openmemory import OpenMemoryBackend
 
     yield OpenMemoryBackend(
-        Mem0Settings(
-            host=f"http://127.0.0.1:{server.server_address[1]}", api_key=API_KEY
-        )
+        Mem0Settings(host=f"http://127.0.0.1:{server.server_address[1]}", api_key=API_KEY)
     )
     server.shutdown()
     server.server_close()
@@ -233,9 +228,7 @@ def test_unreachable_raises_backend_error():
 
 
 def test_create_roundtrip(om):
-    created = om.create_memory(
-        content="new fact", user_id="u1", agent_id="a1", metadata={"k": "v"}
-    )
+    created = om.create_memory(content="new fact", user_id="u1", agent_id="a1", metadata={"k": "v"})
     assert [r.id for r in created] == ["m9"]
     assert created[0].content == "new fact" and created[0].metadata == {"k": "v"}
 
