@@ -321,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(
             {
                 "needed": not state.configured(),
-                "backends": ["mem0"],
+                "backends": ["mem0", "openmemory"],
                 "prefilled": {
                     "host": cfg.mem0.host,
                     "user_id": cfg.mem0.user_id,

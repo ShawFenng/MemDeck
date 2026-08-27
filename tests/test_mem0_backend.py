@@ -1,6 +1,7 @@
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import ClassVar
 
 import pytest
 
@@ -85,7 +86,7 @@ class MockMem0(BaseHTTPRequestHandler):
     def do_PUT(self):
         if not self._check_auth():
             return
-        mem_id = self.path.rsplit("/", 1)[1]
+        mem_id = self.path.rstrip("/").rsplit("/", 1)[1]
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length))
         MEMORIES[mem_id]["memory"] = body["memory"]
@@ -96,6 +97,52 @@ class MockMem0(BaseHTTPRequestHandler):
         if not self._check_auth():
             return
         self._json({"ok": True})
+
+
+class RedirectingMem0(MockMem0):
+    """Volcengine-style gateway: 307s slash-less PUT/DELETE to the slash form.
+
+    urllib only auto-follows redirects for GET/HEAD, so the adapter must
+    follow non-GET redirects itself or update/delete break with
+    'mem0 HTTP 307'."""
+
+    def _maybe_redirect(self):
+        if self.path.endswith("/"):
+            return False
+        self.send_response(307)
+        self.send_header("Location", self.path + "/")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
+    def do_PUT(self):
+        if not self._maybe_redirect():
+            super().do_PUT()
+
+    def do_DELETE(self):
+        if not self._maybe_redirect():
+            super().do_DELETE()
+
+
+class HeaderCapture(BaseHTTPRequestHandler):
+    """Records requests and echoes a canned memory document."""
+
+    seen_headers: ClassVar[list[dict]] = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_PUT(self):
+        HeaderCapture.seen_headers.append(dict(self.headers))
+        self._json({"id": "m1", "memory": "ok"}, 200)
+
+    def _json(self, payload, status=200):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 class DeadMem0(BaseHTTPRequestHandler):
@@ -111,6 +158,16 @@ class DeadMem0(BaseHTTPRequestHandler):
 @pytest.fixture
 def mem0_url():
     server = ThreadingHTTPServer(("127.0.0.1", 0), MockMem0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def redirecting_mem0_url():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), RedirectingMem0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_address[1]}"
@@ -184,3 +241,48 @@ def test_update_and_delete(mem0_url):
     updated = be.update_memory("m1", content="likes coffee", metadata={"category": "preference"})
     assert updated.content == "likes coffee"
     be.delete_memory("m1")
+
+
+def test_update_and_delete_follow_307_redirect(redirecting_mem0_url):
+    be = backend(redirecting_mem0_url)
+    updated = be.update_memory("m1", content="likes coffee", metadata={})
+    assert updated.content == "likes coffee"
+    be.delete_memory("m1")
+
+
+def test_cross_host_redirect_drops_authorization():
+    target = ThreadingHTTPServer(("127.0.0.1", 0), HeaderCapture)
+    threading.Thread(target=target.serve_forever, daemon=True).start()
+    redirect_target = f"http://127.0.0.1:{target.server_address[1]}/v1/memories/m1/"
+
+    class CrossHostRedirect(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_PUT(self):
+            self.send_response(307)
+            self.send_header("Location", redirect_target)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    redirector = ThreadingHTTPServer(("127.0.0.1", 0), CrossHostRedirect)
+    threading.Thread(target=redirector.serve_forever, daemon=True).start()
+    try:
+        be = build_backend(
+            Config(
+                mem0=Mem0Settings(
+                    host=f"http://127.0.0.1:{redirector.server_address[1]}", api_key=API_KEY
+                )
+            )
+        )
+        updated = be.update_memory("m1", content="x", metadata={})
+        assert updated.content == "ok"
+        assert HeaderCapture.seen_headers, "target server saw no request"
+        assert all("Authorization" not in h for h in HeaderCapture.seen_headers), (
+            "Authorization must not leak to a different host"
+        )
+    finally:
+        redirector.shutdown()
+        redirector.server_close()
+        target.shutdown()
+        target.server_close()

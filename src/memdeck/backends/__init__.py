@@ -10,6 +10,7 @@ from memdeck.backends.base import (
     UnsupportedSearchError,
 )
 from memdeck.backends.mem0 import Mem0Backend
+from memdeck.backends.openmemory import OpenMemoryBackend
 
 __all__ = [
     "REGISTRY",
@@ -21,6 +22,7 @@ __all__ = [
     "MemoryFilters",
     "MemoryRecord",
     "NotFoundError",
+    "OpenMemoryBackend",
     "Page",
     "UnsupportedSearchError",
     "build_backend",
@@ -28,6 +30,7 @@ __all__ = [
 
 REGISTRY: dict[str, type[MemoryBackend]] = {
     "mem0": Mem0Backend,
+    "openmemory": OpenMemoryBackend,
 }
 
 
@@ -36,6 +39,6 @@ def build_backend(cfg) -> MemoryBackend:
         cls = REGISTRY[cfg.backend]
     except KeyError:
         raise BackendError(f"unknown backend: {cfg.backend!r}") from None
-    if cls is Mem0Backend:
-        return Mem0Backend(cfg.mem0)
+    if cls in (Mem0Backend, OpenMemoryBackend):
+        return cls(cfg.mem0)
     return cls()

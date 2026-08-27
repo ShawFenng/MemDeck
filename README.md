@@ -10,7 +10,7 @@ across multiple backends — from your own machine.
 - 📋 **Browse** — paginated list with category and date filters
 - 🔍 **Search** — semantic search (when the backend supports it)
 - ✏️ **Edit / Create / Delete** — full CRUD with metadata editing
-- 🧩 **Backends** — mem0 today; capability-driven abstraction for more
+- 🧩 **Backends** — hosted mem0 and self-hosted OpenMemory; capability-driven abstraction for more
 - 🔒 **Local & private** — binds to 127.0.0.1, no telemetry, your API key never
   leaves your machine except to the backend you configure
 - 🎨 **Liquid glass UI** — light theme, no build step
