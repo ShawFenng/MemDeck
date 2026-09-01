@@ -11,6 +11,7 @@ from memdeck.backends.base import (
 )
 from memdeck.backends.mem0 import Mem0Backend
 from memdeck.backends.openmemory import OpenMemoryBackend
+from memdeck.backends.pgvector import PgVectorBackend
 
 __all__ = [
     "REGISTRY",
@@ -24,6 +25,7 @@ __all__ = [
     "NotFoundError",
     "OpenMemoryBackend",
     "Page",
+    "PgVectorBackend",
     "UnsupportedSearchError",
     "build_backend",
 ]
@@ -31,6 +33,7 @@ __all__ = [
 REGISTRY: dict[str, type[MemoryBackend]] = {
     "mem0": Mem0Backend,
     "openmemory": OpenMemoryBackend,
+    "openmemory-pg": PgVectorBackend,
 }
 
 
@@ -41,4 +44,6 @@ def build_backend(cfg) -> MemoryBackend:
         raise BackendError(f"unknown backend: {cfg.backend!r}") from None
     if cls in (Mem0Backend, OpenMemoryBackend):
         return cls(cfg.mem0)
+    if cls is PgVectorBackend:
+        return PgVectorBackend(cfg.pgvector, cfg.mem0)
     return cls()
