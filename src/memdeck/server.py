@@ -22,6 +22,7 @@ from memdeck.backends.base import (
 from memdeck.config import (
     Config,
     Mem0Settings,
+    PgVectorSettings,
     UISettings,
     is_complete,
     load_config,
@@ -321,9 +322,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(
             {
                 "needed": not state.configured(),
-                "backends": ["mem0", "openmemory"],
+                "backends": ["mem0", "openmemory", "openmemory-pg"],
                 "prefilled": {
                     "host": cfg.mem0.host,
+                    "pg_dsn": cfg.pgvector.dsn,
                     "user_id": cfg.mem0.user_id,
                     "agent_id": cfg.mem0.agent_id,
                     "category_key": cfg.ui.category_key,
@@ -343,10 +345,14 @@ class Handler(BaseHTTPRequestHandler):
                 user_id=body.get("user_id", ""),
                 agent_id=body.get("agent_id", ""),
             ),
+            pgvector=PgVectorSettings(dsn=body.get("pg_dsn", "")),
             ui=UISettings(category_key=body.get("category_key", "category")),
         )
         if not is_complete(candidate):
-            self._error(400, "backend, host, and api_key are required")
+            if candidate.backend == "openmemory-pg":
+                self._error(400, "backend, pg_dsn, host, and api_key are required")
+            else:
+                self._error(400, "backend, host, and api_key are required")
             return
         try:
             probe = build_backend(candidate)

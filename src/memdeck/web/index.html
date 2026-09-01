@@ -25,6 +25,11 @@
       <label for="suHost">Server URL</label>
       <input type="text" id="suHost" placeholder="https://your-mem0-instance.example.com">
     </div>
+    <div class="form-group" id="suDsnGroup" hidden>
+      <label for="suDsn">PostgreSQL DSN (reads bypass the API's top_k limit)</label>
+      <input type="text" id="suDsn" placeholder="postgresql://postgres:***@localhost:8432/postgres">
+      <div class="hint">Writes still go through the REST API above; reads query the vector store directly</div>
+    </div>
     <div class="form-group">
       <label for="suKey">API key</label>
       <input type="password" id="suKey" placeholder="Stored locally, never sent anywhere else">

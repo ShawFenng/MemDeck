@@ -70,15 +70,21 @@ function renderSetup(status) {
   sel.innerHTML = status.backends.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
   const p = status.prefilled || {};
   document.getElementById("suHost").value = p.host || "";
+  document.getElementById("suDsn").value = p.pg_dsn || "";
   document.getElementById("suUser").value = p.user_id || "";
   document.getElementById("suAgent").value = p.agent_id || "";
   document.getElementById("suCategoryKey").value = p.category_key || "category";
+  const dsnGroup = document.getElementById("suDsnGroup");
+  const syncDsn = () => { dsnGroup.hidden = sel.value !== "openmemory-pg"; };
+  sel.onchange = syncDsn;
+  syncDsn();
 
   function body() {
     return {
       backend: sel.value,
       host: document.getElementById("suHost").value.trim(),
       api_key: document.getElementById("suKey").value.trim(),
+      pg_dsn: document.getElementById("suDsn").value.trim(),
       user_id: document.getElementById("suUser").value.trim(),
       agent_id: document.getElementById("suAgent").value.trim(),
       category_key: document.getElementById("suCategoryKey").value.trim() || "category",
