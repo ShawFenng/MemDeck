@@ -242,7 +242,7 @@ def test_setup_status_when_unconfigured(tmp_path):
         assert status == 200
         payload = json.loads(data)
         assert payload["needed"] is True
-        assert payload["backends"] == ["mem0", "openmemory"]
+        assert payload["backends"] == ["mem0", "openmemory", "openmemory-pg"]
         assert "api_key" not in json.dumps(payload)
     finally:
         f.close()

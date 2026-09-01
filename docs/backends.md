@@ -13,9 +13,44 @@ registry entry. The in-memory reference implementation is
   pagination (the server caps listing at 1000 memories; MemDeck paginates
   locally), `POST /search` requiring a `user_id`/`agent_id` filter, and
   updates that read the record back after the acknowledged PUT.
+- **`openmemory-pg`** — the same self-hosted stack reached through its
+  PostgreSQL vector store instead of the REST API. Reads (list/get/search)
+  are plain SQL with true pagination, so there is no 1000-memory ceiling and
+  the full history stays reachable. Writes still go through the REST API:
+  direct-DB writes cannot produce the embedding vector or keep mem0's hash
+  bookkeeping consistent. Semantic search embeds the query via a local
+  [ollama](https://ollama.com) instance (`nomic-embed-text` by default) and
+  orders by pgvector cosine distance. Requires the optional driver:
+  `pip install 'memdeck[pg]'`.
 
-Both share one wire layer ([`_mem0wire.py`](../src/memdeck/backends/_mem0wire.py))
+All three share one wire layer ([`_mem0wire.py`](../src/memdeck/backends/_mem0wire.py))
 for timestamp parsing, document conversion and HTTP transport.
+
+### Configuring `openmemory-pg`
+
+`~/.memdeck/config.json` (or the first-run wizard):
+
+```json
+{
+  "backend": "openmemory-pg",
+  "mem0": {
+    "host": "http://localhost:8888",
+    "api_key": "<openmemory admin key>",
+    "user_id": "your-user"
+  },
+  "pgvector": {
+    "dsn": "postgresql://postgres:<password>@localhost:8432/postgres",
+    "ollama_host": "http://localhost:11434",
+    "embed_model": "nomic-embed-text"
+  }
+}
+```
+
+The memories live in the `postgres` database of the stack's pgvector
+container; publish its port (e.g. `127.0.0.1:8432:5432` in the compose file)
+so MemDeck can reach it from the host. Env overrides: `MEMDECK_PG_DSN`,
+`MEMDECK_OLLAMA_HOST`. Live integration tests run when `MEMDECK_PG_DSN` is
+set (see `tests/test_pgvector_backend.py`).
 
 ## Contract
 
