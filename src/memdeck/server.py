@@ -212,9 +212,12 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._send_json({"results": [record_to_json(r) for r in records]})
             elif self.path == "/api/setup/test":
-                self._setup_complete(body, save=False)
+                # Probe only; harmless when a configuration already exists.
+                self._setup_complete(body, save=False, existing_ok=True)
             elif self.path == "/api/setup/complete":
                 self._setup_complete(body, save=True)
+            elif self.path == "/api/config/update":
+                self._setup_complete(body, save=True, existing_ok=True)
             else:
                 self._error(404, "not found")
         except BackendError as e:
@@ -333,10 +336,18 @@ class Handler(BaseHTTPRequestHandler):
             }
         )
 
-    def _setup_complete(self, body: dict, save: bool) -> None:
-        if not self.state.setup_allowed():
+    def _setup_complete(self, body: dict, save: bool, existing_ok: bool = False) -> None:
+        if not (self.state.setup_allowed() or existing_ok):
             self._error(403, "setup is not available while a configuration exists")
             return
+        if existing_ok:
+            # Updating an existing configuration: blank secrets keep their
+            # stored values (they are never echoed back to the browser).
+            cur = self.state.config
+            if not body.get("api_key"):
+                body = {**body, "api_key": cur.mem0.api_key}
+            if not body.get("pg_dsn"):
+                body = {**body, "pg_dsn": cur.pgvector.dsn}
         candidate = Config(
             backend=body.get("backend", "mem0"),
             mem0=Mem0Settings(
