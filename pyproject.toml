@@ -16,6 +16,7 @@ memdeck = "memdeck.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+pg = ["psycopg[binary]>=3.2"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/memdeck"]

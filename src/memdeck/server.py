@@ -22,6 +22,7 @@ from memdeck.backends.base import (
 from memdeck.config import (
     Config,
     Mem0Settings,
+    PgVectorSettings,
     UISettings,
     is_complete,
     load_config,
@@ -211,9 +212,12 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._send_json({"results": [record_to_json(r) for r in records]})
             elif self.path == "/api/setup/test":
-                self._setup_complete(body, save=False)
+                # Probe only; harmless when a configuration already exists.
+                self._setup_complete(body, save=False, existing_ok=True)
             elif self.path == "/api/setup/complete":
                 self._setup_complete(body, save=True)
+            elif self.path == "/api/config/update":
+                self._setup_complete(body, save=True, existing_ok=True)
             else:
                 self._error(404, "not found")
         except BackendError as e:
@@ -321,9 +325,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(
             {
                 "needed": not state.configured(),
-                "backends": ["mem0", "openmemory"],
+                "backends": ["mem0", "openmemory", "openmemory-pg"],
                 "prefilled": {
                     "host": cfg.mem0.host,
+                    "pg_dsn": cfg.pgvector.dsn,
                     "user_id": cfg.mem0.user_id,
                     "agent_id": cfg.mem0.agent_id,
                     "category_key": cfg.ui.category_key,
@@ -331,10 +336,18 @@ class Handler(BaseHTTPRequestHandler):
             }
         )
 
-    def _setup_complete(self, body: dict, save: bool) -> None:
-        if not self.state.setup_allowed():
+    def _setup_complete(self, body: dict, save: bool, existing_ok: bool = False) -> None:
+        if not (self.state.setup_allowed() or existing_ok):
             self._error(403, "setup is not available while a configuration exists")
             return
+        if existing_ok:
+            # Updating an existing configuration: blank secrets keep their
+            # stored values (they are never echoed back to the browser).
+            cur = self.state.config
+            if not body.get("api_key"):
+                body = {**body, "api_key": cur.mem0.api_key}
+            if not body.get("pg_dsn"):
+                body = {**body, "pg_dsn": cur.pgvector.dsn}
         candidate = Config(
             backend=body.get("backend", "mem0"),
             mem0=Mem0Settings(
@@ -343,10 +356,14 @@ class Handler(BaseHTTPRequestHandler):
                 user_id=body.get("user_id", ""),
                 agent_id=body.get("agent_id", ""),
             ),
+            pgvector=PgVectorSettings(dsn=body.get("pg_dsn", "")),
             ui=UISettings(category_key=body.get("category_key", "category")),
         )
         if not is_complete(candidate):
-            self._error(400, "backend, host, and api_key are required")
+            if candidate.backend == "openmemory-pg":
+                self._error(400, "backend, pg_dsn, host, and api_key are required")
+            else:
+                self._error(400, "backend, host, and api_key are required")
             return
         try:
             probe = build_backend(candidate)

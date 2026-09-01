@@ -25,6 +25,11 @@
       <label for="suHost">Server URL</label>
       <input type="text" id="suHost" placeholder="https://your-mem0-instance.example.com">
     </div>
+    <div class="form-group" id="suDsnGroup" hidden>
+      <label for="suDsn">PostgreSQL DSN (reads bypass the API's top_k limit)</label>
+      <input type="text" id="suDsn" placeholder="postgresql://postgres:***@localhost:8432/postgres">
+      <div class="hint">Writes still go through the REST API above; reads query the vector store directly</div>
+    </div>
     <div class="form-group">
       <label for="suKey">API key</label>
       <input type="password" id="suKey" placeholder="Stored locally, never sent anywhere else">
@@ -45,6 +50,7 @@
       <div class="hint">Use <code>__strategy__</code> for memories written by hermes-era agents</div>
     </div>
     <div class="setup-actions">
+      <button class="btn" id="suCancelBtn" hidden>Cancel</button>
       <button class="btn" id="suTestBtn">Test connection</button>
       <button class="btn btn-primary" id="suSaveBtn">Save &amp; Start</button>
     </div>
@@ -59,6 +65,7 @@
       <div class="logo"><span class="logo-dot"></span>MemDeck</div>
       <div class="subtitle">Your memories, your control</div>
       <button class="btn btn-primary" id="newBtn">+ New memory</button>
+      <button class="btn" id="settingsBtn">&#9881; Connection settings</button>
       <div class="search-box">
         <span class="search-icon">&#128269;</span>
         <input type="text" id="searchInput" placeholder="Semantic search...">

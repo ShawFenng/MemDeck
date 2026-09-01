@@ -57,6 +57,11 @@ def test_save_is_atomic_and_0600(tmp_path):
     assert data == {
         "backend": "mem0",
         "mem0": {"host": "https://h", "api_key": "k", "user_id": "", "agent_id": ""},
+        "pgvector": {
+            "dsn": "",
+            "ollama_host": "http://localhost:11434",
+            "embed_model": "nomic-embed-text",
+        },
         "ui": {"category_key": "category"},
     }
     assert stat.S_IMODE(out.stat().st_mode) == 0o600

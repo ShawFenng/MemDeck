@@ -13,6 +13,15 @@ class Mem0Settings:
 
 
 @dataclass
+class PgVectorSettings:
+    """Direct-PostgreSQL access to a self-hosted OpenMemory vector store."""
+
+    dsn: str = ""
+    ollama_host: str = "http://localhost:11434"
+    embed_model: str = "nomic-embed-text"
+
+
+@dataclass
 class UISettings:
     category_key: str = "category"
 
@@ -21,6 +30,7 @@ class UISettings:
 class Config:
     backend: str = "mem0"
     mem0: Mem0Settings = field(default_factory=Mem0Settings)
+    pgvector: PgVectorSettings = field(default_factory=PgVectorSettings)
     ui: UISettings = field(default_factory=UISettings)
 
 
@@ -37,6 +47,9 @@ def load_config(path: Path | None = None) -> Config:
         for key, value in raw.get("mem0", {}).items():
             if hasattr(cfg.mem0, key):
                 setattr(cfg.mem0, key, value)
+        for key, value in raw.get("pgvector", {}).items():
+            if hasattr(cfg.pgvector, key):
+                setattr(cfg.pgvector, key, value)
         for key, value in raw.get("ui", {}).items():
             if hasattr(cfg.ui, key):
                 setattr(cfg.ui, key, value)
@@ -51,13 +64,23 @@ def load_config(path: Path | None = None) -> Config:
         cfg.mem0.user_id = env("MEMDECK_MEM0_USER_ID")
     if env("MEMDECK_MEM0_AGENT_ID"):
         cfg.mem0.agent_id = env("MEMDECK_MEM0_AGENT_ID")
+    if env("MEMDECK_PG_DSN"):
+        cfg.pgvector.dsn = env("MEMDECK_PG_DSN")
+    if env("MEMDECK_OLLAMA_HOST"):
+        cfg.pgvector.ollama_host = env("MEMDECK_OLLAMA_HOST")
     if env("MEMDECK_CATEGORY_KEY"):
         cfg.ui.category_key = env("MEMDECK_CATEGORY_KEY")
     return cfg
 
 
 def is_complete(cfg: Config) -> bool:
-    return bool(cfg.backend and cfg.mem0.host and cfg.mem0.api_key)
+    if not (cfg.backend and cfg.mem0.host and cfg.mem0.api_key):
+        return False
+    # openmemory-pg reads via the DSN but still writes via the REST API,
+    # so both the DSN and the REST credentials are required.
+    if cfg.backend == "openmemory-pg":
+        return bool(cfg.pgvector.dsn)
+    return True
 
 
 def save_config(cfg: Config, path: Path | None = None) -> Path:

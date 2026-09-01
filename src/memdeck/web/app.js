@@ -63,22 +63,36 @@ async function init() {
   await enterApp();
 }
 
-function renderSetup(status) {
+function renderSetup(status, edit = false) {
   const view = document.getElementById("setupView");
   view.hidden = false;
+  if (edit) document.getElementById("appView").hidden = true;
+  document.querySelector("#setupView .subtitle").textContent = edit
+    ? "Update your backend connection"
+    : "Connect your memory backend to get started";
   const sel = document.getElementById("suBackend");
   sel.innerHTML = status.backends.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
   const p = status.prefilled || {};
   document.getElementById("suHost").value = p.host || "";
+  document.getElementById("suDsn").value = p.pg_dsn || "";
   document.getElementById("suUser").value = p.user_id || "";
   document.getElementById("suAgent").value = p.agent_id || "";
   document.getElementById("suCategoryKey").value = p.category_key || "category";
+  const dsnGroup = document.getElementById("suDsnGroup");
+  const syncDsn = () => { dsnGroup.hidden = sel.value !== "openmemory-pg"; };
+  sel.onchange = syncDsn;
+  syncDsn();
+  const keyInput = document.getElementById("suKey");
+  keyInput.value = "";
+  keyInput.placeholder = edit ? "Leave blank to keep the current key" : "Stored locally, never sent anywhere else";
+  document.getElementById("suSaveBtn").textContent = edit ? "Save" : "Save & Start";
 
   function body() {
     return {
       backend: sel.value,
       host: document.getElementById("suHost").value.trim(),
       api_key: document.getElementById("suKey").value.trim(),
+      pg_dsn: document.getElementById("suDsn").value.trim(),
       user_id: document.getElementById("suUser").value.trim(),
       agent_id: document.getElementById("suAgent").value.trim(),
       category_key: document.getElementById("suCategoryKey").value.trim() || "category",
@@ -89,6 +103,7 @@ function renderSetup(status) {
     m.textContent = text;
     m.className = "setup-msg " + (ok ? "ok" : "err");
   }
+  const saveEndpoint = edit ? "/api/config/update" : "/api/setup/complete";
   document.getElementById("suTestBtn").onclick = async () => {
     showMsg("Testing...", true);
     try {
@@ -100,13 +115,17 @@ function renderSetup(status) {
   };
   document.getElementById("suSaveBtn").onclick = async () => {
     try {
-      await jfetch("/api/setup/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body()) });
+      await jfetch(saveEndpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body()) });
+      if (edit) { location.reload(); return; }
       view.hidden = true;
       await enterApp();
     } catch (e) {
       showMsg("Failed: " + e.message, false);
     }
   };
+  const cancelBtn = document.getElementById("suCancelBtn");
+  cancelBtn.hidden = !edit;
+  cancelBtn.onclick = () => { view.hidden = true; document.getElementById("appView").hidden = false; };
 }
 
 async function enterApp() {
@@ -144,6 +163,10 @@ async function enterApp() {
   document.getElementById("prevBtn").addEventListener("click", () => { if (state.page > 1) { state.page--; loadMemories(); } });
   document.getElementById("nextBtn").addEventListener("click", () => { if (state.page < state.totalPages) { state.page++; loadMemories(); } });
   document.getElementById("newBtn").addEventListener("click", showNewMemory);
+  document.getElementById("settingsBtn").addEventListener("click", async () => {
+    // Re-open the setup form pre-filled for editing; /api/config/update saves.
+    renderSetup(await jfetch("/api/setup/status"), true);
+  });
   document.getElementById("memoryList").addEventListener("click", (e) => {
     const card = e.target.closest(".memory-card");
     if (card) selectMemory(card.dataset.id);

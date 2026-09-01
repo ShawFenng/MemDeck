@@ -242,7 +242,7 @@ def test_setup_status_when_unconfigured(tmp_path):
         assert status == 200
         payload = json.loads(data)
         assert payload["needed"] is True
-        assert payload["backends"] == ["mem0", "openmemory"]
+        assert payload["backends"] == ["mem0", "openmemory", "openmemory-pg"]
         assert "api_key" not in json.dumps(payload)
     finally:
         f.close()
@@ -259,6 +259,53 @@ def test_setup_complete_gated_when_configured(srv):
         "POST", "/api/setup/complete", body, {"Content-Type": "application/json"}
     )
     assert status == 403
+
+
+def test_config_update_when_configured(tmp_path, monkeypatch):
+    """The in-app settings form saves via /api/config/update, which works on an
+    already-configured instance and keeps secrets the browser never sees."""
+    import memdeck.server as server_mod
+
+    monkeypatch.setattr(server_mod, "build_backend", lambda cfg: FakeBackend())
+    f = ServerFixture(configured=True, tmp=tmp_path / "config.json")
+    try:
+        body = json.dumps(
+            {"backend": "mem0", "host": "https://new-host", "user_id": "u2"}
+        )  # no api_key: keep the stored one
+        status, _ = f.request(
+            "POST", "/api/config/update", body, {"Content-Type": "application/json"}
+        )
+        assert status == 200
+        assert f.state.config.mem0.host == "https://new-host"
+        assert f.state.config.mem0.user_id == "u2"
+        assert f.state.config.mem0.api_key == "secret-key-123"  # preserved
+        saved = json.loads((tmp_path / "config.json").read_text())
+        assert saved["mem0"]["api_key"] == "secret-key-123"
+        # First-run complete stays gated; update is not.
+        status, _ = f.request(
+            "POST", "/api/setup/complete", body, {"Content-Type": "application/json"}
+        )
+        assert status == 403
+        # The probe endpoint is also usable from the settings form.
+        status, _ = f.request("POST", "/api/setup/test", body, {"Content-Type": "application/json"})
+        assert status == 200
+    finally:
+        f.close()
+
+
+def test_config_update_requires_complete_config(tmp_path, monkeypatch):
+    import memdeck.server as server_mod
+
+    monkeypatch.setattr(server_mod, "build_backend", lambda cfg: FakeBackend())
+    f = ServerFixture(configured=True, tmp=tmp_path / "config.json")
+    try:
+        body = json.dumps({"backend": "mem0", "host": "", "api_key": ""})
+        status, _ = f.request(
+            "POST", "/api/config/update", body, {"Content-Type": "application/json"}
+        )
+        assert status == 400
+    finally:
+        f.close()
 
 
 def test_setup_complete_writes_config_and_reloads(tmp_path, monkeypatch):
