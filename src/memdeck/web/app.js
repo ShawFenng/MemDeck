@@ -280,11 +280,17 @@ function renderList() {
       const color = hashColor(cat);
       const active = m.id === state.selectedId ? "active" : "";
       const preview = String(m.content || "").replace(/\n/g, " ").slice(0, 80);
+      const agentTag = m.agent_id
+        ? `<span class="agent-tag" title="${esc(m.agent_id)}">${esc(m.agent_id)}</span>`
+        : "";
       return `<div class="memory-card ${active}" data-id="${esc(m.id)}">
         <span class="card-stripe" style="background:${color}"></span>
         <div class="memory-card-title">${esc(preview)}</div>
         <div class="memory-card-meta">
-          <span class="strategy-tag" style="color:${color};background:${color}1f">${esc(cat)}</span>
+          <span class="card-tags">
+            <span class="strategy-tag" style="color:${color};background:${color}1f">${esc(cat)}</span>
+            ${agentTag}
+          </span>
           <span>${esc(fmtTime(m.created_at))}</span>
         </div>
       </div>`;
